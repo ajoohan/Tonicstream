@@ -72,7 +72,7 @@ h1 em { font-style: normal; color: var(--accent); }
 
 /* ---------- how (상황별 사용법) ---------- */
 .how { padding-bottom: 24px; }
-.how > h2 { text-align: center; font-size: clamp(26px, 4vw, 34px); margin: 0 0 10px; }
+.how > h2 { margin: 0 0 10px; }
 .how > .sub { text-align: center; color: var(--muted); margin: 0 0 56px; }
 .step { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; margin-bottom: 88px; }
 .step.flip { grid-template-columns: 7fr 5fr; }
@@ -91,12 +91,23 @@ h1 em { font-style: normal; color: var(--accent); }
 }
 @media (max-width: 720px) { .hero { padding-block: 64px 40px; } .lead { font-size: 18px; } .reel { margin-bottom: 80px; } }
 
-.install { padding-block: 96px; text-align: center; }
-h2 { font-size: 26px; letter-spacing: -.02em; margin: 0 0 28px; }
-.install ol { list-style: none; padding: 0; margin: 0 auto 32px; max-width: 420px; text-align: left; counter-reset: s; }
-.install li { counter-increment: s; display: flex; gap: 14px; align-items: baseline; padding: 10px 0; color: var(--muted); font-size: 17px; }
-.install li::before { content: counter(s); flex: none; width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); color: var(--fg); font-size: 13px; font-weight: 600; display: grid; place-items: center; }
-.install b { color: var(--fg); font-weight: 600; }
+/* ---------- 설치·업데이트 단계 카드 ---------- */
+.guide { padding-block: 72px; }
+h2 { font-size: clamp(26px, 4vw, 34px); letter-spacing: -.02em; margin: 0 0 36px; text-align: center; }
+h2 small { display: block; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-top: 10px; }
+.gsteps { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 960px; }
+.gstep { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
+.gstep video { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 644; background: #0d0d10; border-bottom: 1px solid var(--line); }
+.gtxt { display: flex; gap: 12px; padding: 18px 18px 20px; }
+.gtxt .n { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgba(255,90,95,.12); color: var(--accent); font-weight: 700; font-size: 15px; }
+.gtxt h3 { margin: 2px 0 6px; font-size: 17px; letter-spacing: -.01em; }
+.gtxt p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.gtxt b { color: var(--fg); font-weight: 600; }
+.gmore { max-width: 960px; margin: 24px auto 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 18px; color: var(--muted); font-size: 15px; }
+.gmore summary { cursor: pointer; padding: 14px 0; min-height: 44px; font-weight: 600; color: var(--fg); }
+.gmore summary:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
+.gmore ul { margin: 0; padding: 0 0 16px 18px; } .gmore li { margin-bottom: 8px; } .gmore b { color: var(--fg); font-weight: 600; }
+@media (max-width: 560px) { .gsteps { grid-template-columns: 1fr; } .guide { padding-block: 56px; } }
 code { font: 15px ui-monospace, monospace; color: var(--fg); }
 
 footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
@@ -179,25 +190,49 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
     </article>
   </section>
 
-  <section class="install wrap narrow" id="install">
-    <h2>설치</h2>
-    <ol>
-      <li><span><a href="tonicstream-extension.zip" download><b>ZIP 파일</b></a>을 받아 <b>Tonicstream 폴더</b>를 새로 만들어 그 안에 압축 풀기 (지우지 않을 곳에)</span></li>
-      <li><span><code>edge://extensions</code> 열기</span></li>
-      <li><span><b>개발자 모드</b> 켜기</span></li>
-      <li><span><b>압축 풀린 항목 로드</b> → 폴더 선택</span></li>
+  <section class="guide wrap" id="install" aria-labelledby="install-title">
+    <h2 id="install-title">설치 <small>처음 한 번, 1분이면 됩니다</small></h2>
+    <ol class="gsteps">
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i1.webp" width="1008" height="644" aria-label="ZIP 파일이 Tonicstream 폴더로 들어가 파일들이 풀리는 모습"><source src="assets/guide/i1.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">1</span><div><h3>ZIP 받아 폴더에 풀기</h3><p><a href="tonicstream-extension.zip" download>ZIP 파일</a>을 받아, 새로 만든 <b>Tonicstream 폴더</b> 안에 압축을 풉니다. 지우지 않을 곳에 두세요.</p></div></div>
+      </li>
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i2.webp" width="1008" height="644" aria-label="Edge 주소창에 edge://extensions 를 입력하는 모습"><source src="assets/guide/i2.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">2</span><div><h3>확장 화면 열기</h3><p>Edge 주소창에 <code>edge://extensions</code>를 입력하고 Enter.</p></div></div>
+      </li>
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i3.webp" width="1008" height="644" aria-label="개발자 모드 스위치를 켜자 압축 풀린 항목 로드 버튼이 나타나는 모습"><source src="assets/guide/i3.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">3</span><div><h3>개발자 모드 켜기</h3><p>왼쪽 아래 <b>개발자 모드</b> 스위치를 켜면 위쪽에 버튼이 나타납니다.</p></div></div>
+      </li>
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i4.webp" width="1008" height="644" aria-label="압축 풀린 항목 로드를 누르고 Tonicstream 폴더를 골라 설치가 끝나는 모습"><source src="assets/guide/i4.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">4</span><div><h3>폴더 불러오기</h3><p><b>압축 풀린 항목 로드</b>를 누르고 1번의 Tonicstream 폴더를 고르면 끝.</p></div></div>
+      </li>
     </ol>
   </section>
 
-  <section class="install wrap narrow" id="update">
-    <h2>업데이트</h2>
-    <p class="lead" style="font-size:17px">새 버전이 나오면 팝업 맨 위에 알림이 뜹니다. 두 번만 누르면 됩니다. 보관함 기록과 설정은 그대로 남습니다.</p>
-    <ol>
-      <li><span>바탕화면의 <b>Tonicstream 업데이트</b>(또는 확장 폴더의 <code>Tonicstream-update.cmd</code>)를 <b>더블클릭</b>. 검은 창에서 새 버전을 받아 폴더를 바꿉니다</span></li>
-      <li><span>Tonicstream 아이콘을 눌러 맨 위의 <b>지금 적용</b> 누르기</span></li>
+  <section class="guide wrap" id="update" aria-labelledby="update-title">
+    <h2 id="update-title">업데이트 <small>두 번만 누르면 됩니다. 보관함 기록과 설정은 그대로</small></h2>
+    <ol class="gsteps">
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/u1.webp" width="1008" height="644" aria-label="바탕화면의 Tonicstream 업데이트 아이콘을 더블클릭하자 검은 창에서 새 버전을 받는 모습"><source src="assets/guide/u1.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">1</span><div><h3>업데이트 더블클릭</h3><p>바탕화면의 <b>Tonicstream 업데이트</b>를 더블클릭하면 검은 창이 새 버전을 받아 폴더를 바꿉니다.</p></div></div>
+      </li>
+      <li class="gstep">
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/u2.webp" width="1008" height="644" aria-label="팝업 맨 위의 지금 적용 버튼을 누르자 새 버전으로 켜지는 모습"><source src="assets/guide/u2.mp4" type="video/mp4"></video>
+        <div class="gtxt"><span class="n">2</span><div><h3>지금 적용 누르기</h3><p>Tonicstream 아이콘을 눌러 맨 위의 <b>지금 적용</b>을 누릅니다.</p></div></div>
+      </li>
     </ol>
-    <p class="meta">처음 한 번 실행할 때 바탕화면 바로가기를 만들지 물어봅니다. Windows가 “PC 보호” 창을 띄우면 <b>추가 정보 → 실행</b>을 누르세요. 0.13.1보다 오래된 버전은 폴더에 업데이트 파일이 없으니, 한 번만 새 ZIP을 받아 처음 설치한 같은 폴더에 덮어쓰고 <code>edge://extensions</code>에서 새로 고침(↻)을 눌러 주세요.</p>
-    <p class="meta">새 버전이 나오면 확장 팝업 맨 위에 알림이 뜹니다. 회사 PC에 자동 업데이트로 배포하려면 <a href="it.html">IT 담당자용 안내</a>를 보세요.</p>
+    <details class="gmore">
+      <summary>잘 안 될 때 · 회사 PC 일괄 배포</summary>
+      <ul>
+        <li>바탕화면에 바로가기가 없으면 확장 폴더의 <code>Tonicstream-update.cmd</code>를 더블클릭하세요. 처음 실행할 때 바로가기를 만들지 물어봅니다.</li>
+        <li>Windows가 “PC 보호” 창을 띄우면 <b>추가 정보 → 실행</b>을 누르세요.</li>
+        <li>0.13.1보다 오래된 버전은 폴더에 업데이트 파일이 없습니다. 한 번만 새 ZIP을 받아 처음 설치한 같은 폴더에 덮어쓰고 <code>edge://extensions</code>에서 새로 고침(↻)을 눌러 주세요.</li>
+        <li>회사 PC에 자동 업데이트로 배포하려면 <a href="it.html">IT 담당자용 안내</a>를 보세요.</li>
+      </ul>
+    </details>
   </section>
 </main>
 
