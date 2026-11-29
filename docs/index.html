@@ -77,7 +77,7 @@ h1 em { font-style: normal; color: var(--accent); }
 .step { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; margin-bottom: 88px; }
 .step.flip { grid-template-columns: 7fr 5fr; }
 .step.flip .txt { order: 2; }
-.step img { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
+.step video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
 .step .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255,90,95,.12); color: var(--accent); font-weight: 700; margin-bottom: 12px; }
 .step h3 { margin: 0 0 6px; font-size: 24px; letter-spacing: -.02em; }
 .step .when { margin: 0 0 18px; color: var(--muted); }
@@ -111,7 +111,7 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
 <nav>
   <div class="wrap">
     <a class="logo" href="./"><img src="assets/icon128.png" alt="">Tonicstream</a>
-    <a class="nav-btn" href="tonicstream-extension.zip" download>다운로드</a>
+    <a class="nav-btn" href="#install">설치 방법</a>
   </div>
 </nav>
 
@@ -156,39 +156,38 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
     <p class="sub">모두 영상 페이지에서 툴바의 Tonicstream 아이콘을 눌러 시작합니다.</p>
     <article class="step">
       <div class="txt"><span class="n">1</span><h3>영상 녹화</h3><p class="when">쇼츠·릴스·틱톡을 보다가 “이거 저장해 두자” 싶을 때</p><ol><li>영상 페이지에서 툴바의 Tonicstream 아이콘(또는 <b>Alt+Shift+V</b>)</li><li><b>처음부터 끝까지 녹화</b>를 누르면 처음으로 돌아가 끝까지 녹화하고 저장</li><li>녹화하는 동안 페이지 위의 정지 바로 언제든 멈추고 저장</li></ol></div>
-      <img src="assets/how/rec.webp" width="1400" height="952" loading="lazy" decoding="async" alt="영상 위에 Tonicstream 팝업을 띄우고 처음부터 끝까지 녹화 버튼을 누른 모습. 페이지 위에 녹화 중 정지 바가 떠 있다">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/rec.webp" width="1400" height="952" aria-label="처음부터 끝까지 녹화를 누르면 영상 위에 녹화 중 바가 뜨고, 정지 후 저장을 누르면 MP4로 저장되는 과정"><source src="assets/how/rec.mp4" type="video/mp4"></video>
     </article>
     <article class="step flip">
       <div class="txt"><span class="n">2</span><h3>구간 녹화</h3><p class="when">긴 영상에서 필요한 장면만 잘라 두고 싶을 때</p><ol><li><b>구간 녹화</b>를 누르면 시작·끝 시간 칸이 열림</li><li>분:초로 적고 <b>이 구간 녹화</b></li><li>그 구간만 MP4로 저장</li></ol></div>
-      <img src="assets/how/range.webp" width="1400" height="952" loading="lazy" decoding="async" alt="구간 녹화 입력칸에 시작 0:02, 끝 0:14를 넣은 팝업">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/range.webp" width="1400" height="952" aria-label="구간 녹화를 눌러 시작 0:04, 끝 0:09를 넣고 그 구간만 녹화해 저장하는 과정"><source src="assets/how/range.mp4" type="video/mp4"></video>
     </article>
     <article class="step">
       <div class="txt"><span class="n">3</span><h3>장면 · 페이지 캡처</h3><p class="when">썸네일·색감·컷 구성을 레퍼런스로 남기고 싶을 때</p><ol><li><b>장면 캡처</b>: 지금 보이는 장면을 PNG 한 장으로</li><li><b>콘티 시트</b>: 영상 전체에서 장면 12개를 뽑아 한 장짜리 그리드로</li><li><b>페이지 전체 캡처</b>: 상세페이지·랜딩페이지를 위에서 아래까지 한 장으로</li></ol></div>
-      <img src="assets/how/capture.webp" width="1400" height="952" loading="lazy" decoding="async" alt="영상에서 장면 12개를 뽑아 만든 콘티 시트 이미지와 장면 캡처·콘티 시트 버튼">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/capture.webp" width="1400" height="952" aria-label="장면 캡처로 한 장면을 저장하고, 콘티 시트로 장면 12개를 한 장에 모으는 과정"><source src="assets/how/capture.mp4" type="video/mp4"></video>
     </article>
     <article class="step flip">
       <div class="txt"><span class="n">4</span><h3>탭 · 화면 녹화</h3><p class="when">위 방법이 안 되는 사이트, 라이브, 웹이 아닌 프로그램 화면까지</p><ol><li><b>탭 녹화</b>: 이 탭의 화면과 소리를 그대로 (어떤 사이트든)</li><li><b>화면 녹화</b>: 모니터 전체나 다른 프로그램 창, 마이크 소리도 함께</li><li>웹캠 창을 띄워 얼굴을 함께 담거나, 중간에 일시정지</li></ol></div>
-      <img src="assets/how/screen.webp" width="1400" height="952" loading="lazy" decoding="async" alt="화면 녹화 창(마이크·3초 카운트다운·웹캠)과 탭 녹화 시작, 화면 녹화 시작 버튼">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/screen.webp" width="1400" height="952" aria-label="탭 녹화 시작을 눌러 탭을 녹화하고, 화면 녹화 시작을 눌러 화면 녹화 창을 여는 과정"><source src="assets/how/screen.mp4" type="video/mp4"></video>
     </article>
     <article class="step">
       <div class="txt"><span class="n">5</span><h3>원본 · 스트리밍 다운로드</h3><p class="when">녹화보다 빠르게, 원본 화질 그대로 받고 싶을 때</p><ol><li><b>바로 다운로드</b>에 원본 파일이나 스트리밍 영상이 잡히면 화질을 골라 <b>받기</b></li><li>받는 중에도 다른 영상을 더하면 목록에 쌓여 차례로 받음</li><li>다른 페이지로 옮기거나 팝업을 닫아도 계속 받음. 생방송도 OK</li></ol></div>
-      <img src="assets/how/download.webp" width="1400" height="952" loading="lazy" decoding="async" alt="화질 1080p를 고른 스트리밍 받기 버튼과, 받는 중·대기 중·완료가 보이는 다운로드 목록">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/download.webp" width="1400" height="952" aria-label="스트리밍 영상 받기를 누르면 다운로드 목록에 진행률이 올라가고 다음 영상이 차례로 받아지는 과정"><source src="assets/how/download.mp4" type="video/mp4"></video>
     </article>
     <article class="step flip">
       <div class="txt"><span class="n">6</span><h3>레퍼런스 보관함</h3><p class="when">저장한 영상을 캠페인별로 모아 팀과 나누고 싶을 때</p><ol><li>저장할 때마다 미리보기·원본 주소·계정·게시일이 자동 기록</li><li>보드·별점·메모·태그로 정리하고 검색</li><li><b>HTML·CSV 내보내기</b>로 팀에 공유, <b>백업</b>으로 다른 PC에 옮기기</li></ol></div>
-      <img src="assets/how/library.webp" width="1400" height="952" loading="lazy" decoding="async" alt="보드·별점·메모·태그로 정리된 레퍼런스 보관함 화면">
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/library.webp" width="1400" height="952" aria-label="서로 다른 영상 6개가 보드·별점·메모·태그로 정리된 레퍼런스 보관함을 위아래로 훑어보는 모습"><source src="assets/how/library.mp4" type="video/mp4"></video>
     </article>
   </section>
 
-  <section class="install wrap narrow">
+  <section class="install wrap narrow" id="install">
     <h2>설치</h2>
     <ol>
-      <li><span>ZIP을 <b>다운로드</b>해 <b>Tonicstream 폴더</b>를 새로 만들어 그 안에 압축 풀기 (지우지 않을 곳에)</span></li>
+      <li><span><a href="tonicstream-extension.zip" download><b>ZIP 파일</b></a>을 받아 <b>Tonicstream 폴더</b>를 새로 만들어 그 안에 압축 풀기 (지우지 않을 곳에)</span></li>
       <li><span><code>edge://extensions</code> 열기</span></li>
       <li><span><b>개발자 모드</b> 켜기</span></li>
       <li><span><b>압축 풀린 항목 로드</b> → 폴더 선택</span></li>
     </ol>
-    <a class="btn" href="tonicstream-extension.zip" download>무료 다운로드</a>
   </section>
 
   <section class="install wrap narrow" id="update">
@@ -199,7 +198,6 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
       <li><span>Tonicstream 아이콘을 눌러 맨 위의 <b>지금 적용</b> 누르기</span></li>
     </ol>
     <p class="meta">처음 한 번 실행할 때 바탕화면 바로가기를 만들지 물어봅니다. Windows가 “PC 보호” 창을 띄우면 <b>추가 정보 → 실행</b>을 누르세요. 0.13.1보다 오래된 버전은 폴더에 업데이트 파일이 없으니, 한 번만 새 ZIP을 받아 처음 설치한 같은 폴더에 덮어쓰고 <code>edge://extensions</code>에서 새로 고침(↻)을 눌러 주세요.</p>
-    <a class="btn" href="tonicstream-extension.zip" download>최신 버전 다운로드 · v0.14.5</a>
     <p class="meta">새 버전이 나오면 확장 팝업 맨 위에 알림이 뜹니다. 회사 PC에 자동 업데이트로 배포하려면 <a href="it.html">IT 담당자용 안내</a>를 보세요.</p>
   </section>
 </main>
@@ -224,6 +222,18 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
     }
     btn.addEventListener('click', function () { if (v.paused) { v.dataset.userPaused = ''; v.play(); } else { v.dataset.userPaused = '1'; v.pause(); } });
     v.addEventListener('play', sync); v.addEventListener('pause', sync); sync();
+  })();
+  // 사용법 영상: 화면에 보이는 동안만 돌린다. "동작 줄이기"를 켠 사용자에게는 멈춘 그림과 재생 버튼을 보여 준다.
+  (function () {
+    var clips = document.querySelectorAll('video.clip');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) {
+      clips.forEach(function (c) { c.controls = true; });
+      return;
+    }
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) e.target.play().catch(function () {}); else e.target.pause(); });
+    }, { threshold: 0.35 });
+    clips.forEach(function (c) { io.observe(c); });
   })();
 </script>
 </body>
