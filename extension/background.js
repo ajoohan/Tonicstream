@@ -151,7 +151,7 @@ async function updateBadge(tabId) {
   // 녹화가 끝나면 색을 되돌리고, 표시할 것이 없으면 탭별 글자를 비워(null) 전체 배지(화면 녹화 REC)를 따르게 한다
   try {
     // 표시할 것이 없는 탭은 전체 배지(공지 N 등)가 보이므로 색도 전체 배지에 맞춘다 (탭별 색은 지우는 방법이 없음)
-    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor || '#5f6368' }).catch(() => {});
     chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : n ? String(n) : null }).catch(() => {});
   } catch { chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); }
 }
@@ -163,7 +163,7 @@ const NEWS_URL = 'https://stream.plustonic.com/notices.json';
 const VERSION_URL = 'https://stream.plustonic.com/version.json';
 const NEWS_EVERY = 3 * 3600_000;
 const NEWS_COLOR = '#2f6fde';
-let globalBadgeColor = '#5f6368';
+let globalBadgeColor = null; // 마지막으로 칠한 전체 배지 색 (배경이 다시 깨어나면 session 저장소에서 되찾는다)
 const VERSION_RE = /^\d{1,5}(\.\d{1,5}){1,3}$/;
 function isNewer(a, b) {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -173,10 +173,10 @@ function isNewer(a, b) {
 const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
 function cleanNotices(list) {
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  return (Array.isArray(list) ? list : []).slice(0, 30).map(x => ({
+  return (Array.isArray(list) ? list : []).slice(0, 200).map(x => ({
     id: str(x?.id, 60), date: str(x?.date, 20), title: str(x?.title, 80), body: str(x?.body, 800),
     link: /^https:\/\//.test(str(x?.link, 300)) ? str(x?.link, 300) : '', until: /^\d{4}-\d{2}-\d{2}$/.test(str(x?.until, 10)) ? x.until : '',
-  })).filter(x => x.id && x.title && (!x.until || x.until >= kstToday()));
+  })).filter(x => x.id && x.title && (!x.until || x.until >= kstToday())).slice(0, 30); // 지난 공지를 먼저 빼고 30개
 }
 async function isDevInstall() { return (await chrome.management.getSelf().catch(() => null))?.installType === 'development'; }
 // 안 읽은 공지 + (ZIP 설치이고 새 버전이 있는데 "나중에"를 누르지 않았으면) 새 버전 1개
@@ -195,9 +195,10 @@ function checkNews(force = false) {
     if (!force && Date.now() - (news.at || 0) < NEWS_EVERY) return;
     // 실패해도(인터넷 끊김 등) 확인 시각은 남겨 곧바로 다시 묻지 않는다. 이미 받아 둔 공지는 그대로 둔다.
     const next = { ...news, at: Date.now() };
-    const get = u => fetch(u, { cache: 'no-store', credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const get = u => fetch(u, { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(15000) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     const [n, v] = await Promise.all([get(NEWS_URL), (await isDevInstall()) ? get(VERSION_URL) : null]);
     if (n && Array.isArray(n.notices)) next.items = cleanNotices(n.notices);
+    else next.at = Date.now() - NEWS_EVERY + 15 * 60_000; // 받지 못했으면(인터넷 연결 전 등) 15분 뒤에 다시 시도
     const set = { news: next };
     if (v && VERSION_RE.test(String(v.version))) set.updateCheck = { ...updateCheck, at: Date.now(), latest: String(v.version),
       notes: (Array.isArray(v.notes) ? v.notes : []).slice(0, 3).map(x => String(x).slice(0, 80)) };
@@ -213,8 +214,10 @@ function applyGlobalBadge() {
     const color = screenRec ? '#e5484d' : count ? NEWS_COLOR : '#5f6368';
     await chrome.action.setBadgeBackgroundColor({ color });
     await chrome.action.setBadgeText({ text: screenRec ? 'REC' : count ? 'N' : '' });
+    if (globalBadgeColor === null) globalBadgeColor = (await chrome.storage.session.get('badgeColor')).badgeColor || '#5f6368';
     if (color !== globalBadgeColor) {
       globalBadgeColor = color;
+      await chrome.storage.session.set({ badgeColor: color });
       // 파일 개수 등을 띄우지 않은 탭의 배지 색을 새 색으로 맞춘다
       for (const t of await chrome.tabs.query({})) updateBadge(t.id);
     }
@@ -485,11 +488,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === 'news-get') {
-    checkNews().then(async () => {
+    checkNews(); // 확인할 때가 됐으면 뒤에서 받는다 (새 공지는 다음에 열 때 보이고, 그사이 아이콘 N으로 알린다)
+    (async () => {
       const { news = {}, newsRead = [] } = await chrome.storage.local.get(['news', 'newsRead']);
       const read = new Set(newsRead);
       sendResponse({ items: cleanNotices(news.items).map(x => ({ ...x, unread: !read.has(x.id) })) });
-    });
+    })();
     return true;
   }
   if (msg.type === 'news-read') {
