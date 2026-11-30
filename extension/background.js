@@ -150,10 +150,84 @@ async function updateBadge(tabId) {
   const n = media[tabId]?.length || 0;
   // 녹화가 끝나면 색을 되돌리고, 표시할 것이 없으면 탭별 글자를 비워(null) 전체 배지(화면 녹화 REC)를 따르게 한다
   try {
-    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : '#5f6368' }).catch(() => {});
+    // 표시할 것이 없는 탭은 전체 배지(공지 N 등)가 보이므로 색도 전체 배지에 맞춘다 (탭별 색은 지우는 방법이 없음)
+    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
     chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : n ? String(n) : null }).catch(() => {});
   } catch { chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); }
 }
+
+// ── 공지 ──
+// 사이트의 notices.json에 담당자가 적은 공지를 몇 시간마다 읽어, 아직 안 읽은 공지가 있으면 아이콘에 "N"을 띄운다.
+// ZIP으로 설치한 경우에는 새 버전이 나온 것도 함께 알린다. 보내는 정보는 없고, 받는 것은 공지 글과 버전 번호뿐이다.
+const NEWS_URL = 'https://stream.plustonic.com/notices.json';
+const VERSION_URL = 'https://stream.plustonic.com/version.json';
+const NEWS_EVERY = 3 * 3600_000;
+const NEWS_COLOR = '#2f6fde';
+let globalBadgeColor = '#5f6368';
+const VERSION_RE = /^\d{1,5}(\.\d{1,5}){1,3}$/;
+function isNewer(a, b) {
+  const x = a.split('.').map(Number), y = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+const kstToday = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); // 한국 날짜
+function cleanNotices(list) {
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  return (Array.isArray(list) ? list : []).slice(0, 30).map(x => ({
+    id: str(x?.id, 60), date: str(x?.date, 20), title: str(x?.title, 80), body: str(x?.body, 800),
+    link: /^https:\/\//.test(str(x?.link, 300)) ? str(x?.link, 300) : '', until: /^\d{4}-\d{2}-\d{2}$/.test(str(x?.until, 10)) ? x.until : '',
+  })).filter(x => x.id && x.title && (!x.until || x.until >= kstToday()));
+}
+async function isDevInstall() { return (await chrome.management.getSelf().catch(() => null))?.installType === 'development'; }
+// 안 읽은 공지 + (ZIP 설치이고 새 버전이 있는데 "나중에"를 누르지 않았으면) 새 버전 1개
+async function newsUnread() {
+  const { news = {}, newsRead = [], updateCheck } = await chrome.storage.local.get(['news', 'newsRead', 'updateCheck']);
+  const read = new Set(newsRead);
+  const unread = cleanNotices(news.items).filter(x => !read.has(x.id)).map(x => x.id);
+  const v = chrome.runtime.getManifest().version, latest = updateCheck?.latest || '';
+  const update = await isDevInstall() && VERSION_RE.test(latest) && isNewer(latest, v) && updateCheck.dismissed !== latest;
+  return { unread, update, count: unread.length + (update ? 1 : 0) };
+}
+let newsChecking = null;
+function checkNews(force = false) {
+  return (newsChecking ||= (async () => {
+    const { news = {}, updateCheck = {} } = await chrome.storage.local.get(['news', 'updateCheck']);
+    if (!force && Date.now() - (news.at || 0) < NEWS_EVERY) return;
+    // 실패해도(인터넷 끊김 등) 확인 시각은 남겨 곧바로 다시 묻지 않는다. 이미 받아 둔 공지는 그대로 둔다.
+    const next = { ...news, at: Date.now() };
+    const get = u => fetch(u, { cache: 'no-store', credentials: 'omit' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    const [n, v] = await Promise.all([get(NEWS_URL), (await isDevInstall()) ? get(VERSION_URL) : null]);
+    if (n && Array.isArray(n.notices)) next.items = cleanNotices(n.notices);
+    const set = { news: next };
+    if (v && VERSION_RE.test(String(v.version))) set.updateCheck = { ...updateCheck, at: Date.now(), latest: String(v.version),
+      notes: (Array.isArray(v.notes) ? v.notes : []).slice(0, 3).map(x => String(x).slice(0, 80)) };
+    await chrome.storage.local.set(set);
+  })().catch(e => console.warn('공지 확인 실패', e)).finally(() => { newsChecking = null; }));
+}
+// 전체 배지: 화면 녹화 중이면 REC, 아니면 안 읽은 공지가 있을 때 N
+let newsBadgeQueue = Promise.resolve();
+function applyGlobalBadge() {
+  newsBadgeQueue = newsBadgeQueue.then(async () => {
+    const { screenRec } = await chrome.storage.session.get('screenRec');
+    const { count } = await newsUnread();
+    const color = screenRec ? '#e5484d' : count ? NEWS_COLOR : '#5f6368';
+    await chrome.action.setBadgeBackgroundColor({ color });
+    await chrome.action.setBadgeText({ text: screenRec ? 'REC' : count ? 'N' : '' });
+    if (color !== globalBadgeColor) {
+      globalBadgeColor = color;
+      // 파일 개수 등을 띄우지 않은 탭의 배지 색을 새 색으로 맞춘다
+      for (const t of await chrome.tabs.query({})) updateBadge(t.id);
+    }
+  }).catch(e => console.warn(e));
+  return newsBadgeQueue;
+}
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.news || changes.newsRead || changes.updateCheck)) applyGlobalBadge();
+  if (area === 'session' && changes.screenRec) applyGlobalBadge();
+});
+// 배경이 깰 때마다(웹 요청 등으로 자주 깬다) 시간이 됐으면 확인한다. 별도 알람 권한 없이 몇 시간마다 확인하게 된다.
+applyGlobalBadge();
+checkNews();
 
 // before: 새 페이지의 응답 시각. 그보다 먼저 받은 것(이전 페이지의 파일)만 지운다.
 // 배경이 잠들어 있다 깨어날 때는 "페이지가 바뀜" 신호가 "영상 파일 발견" 신호보다 늦게 도착할 수 있다.
@@ -272,7 +346,7 @@ chrome.webRequest.onHeadersReceived.addListener(
 // 확장 자체 화면(팝업·보관함·녹화 창·숨겨진 페이지)에서만 받는 요청. 웹페이지에 들어간 content.js가 보낸 것은 거절한다.
 const captureTabs = new Set(); // 페이지 전체 캡처가 진행 중인 탭
 const EXT_ONLY = new Set(['capture-start', 'tabrec-start', 'tabrec-stop', 'tabrec-ended', 'download', 'shot-tab', 'log-save', 'library-update', 'probe-media',
-  'library-import', 'diag', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams']);
+  'library-import', 'diag', 'news-get', 'news-read', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams']);
 const SAVE_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv', 'mkv', 'png', 'm4a', 'weba']);
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -408,6 +482,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const items = (Array.isArray(msg.items) ? msg.items : []).filter(u => typeof u === 'string' && /^https?:/.test(u)).slice(0, 12);
     (async () => { for (const u of items) await markStream(msg.tabId, Date.now(), u, isDashUrl(u) ? 'dash' : 'hls', ''); })()
       .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
+  if (msg.type === 'news-get') {
+    checkNews().then(async () => {
+      const { news = {}, newsRead = [] } = await chrome.storage.local.get(['news', 'newsRead']);
+      const read = new Set(newsRead);
+      sendResponse({ items: cleanNotices(news.items).map(x => ({ ...x, unread: !read.has(x.id) })) });
+    });
+    return true;
+  }
+  if (msg.type === 'news-read') {
+    (async () => {
+      const ids = (Array.isArray(msg.ids) ? msg.ids : []).filter(x => typeof x === 'string').slice(0, 30);
+      const { newsRead = [] } = await chrome.storage.local.get('newsRead');
+      await chrome.storage.local.set({ newsRead: [...new Set([...newsRead, ...ids])].slice(-200) });
+    })().then(() => sendResponse({ ok: true }));
     return true;
   }
   if (msg.type === 'hls-probe') { hlsProbe(msg).then(sendResponse, e => sendResponse({ ok: false, error: e.message })); return true; }
@@ -684,9 +774,7 @@ chrome.storage.onChanged.addListener(async (changes, area) => {
 chrome.windows.onRemoved.addListener(async windowId => {
   const { screenRec } = await chrome.storage.session.get('screenRec');
   if (screenRec?.windowId !== windowId) return;
-  await chrome.storage.session.remove('screenRec');
-  chrome.action.setBadgeText({ text: '' });
-  chrome.action.setBadgeBackgroundColor({ color: '#5f6368' });
+  await chrome.storage.session.remove('screenRec'); // 배지는 저장소 변화를 보고 applyGlobalBadge가 맞춘다
 });
 chrome.runtime.onStartup.addListener(refreshAction);
 chrome.runtime.onInstalled.addListener(refreshAction);

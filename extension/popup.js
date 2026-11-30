@@ -496,6 +496,29 @@ addEventListener('pointerdown', () => { pressing = true; }, true);
 addEventListener('pointerup', () => setTimeout(() => { pressing = false; }, 50), true);
 addEventListener('pointercancel', () => { pressing = false; }, true);
 
+// ── 공지 ──
+// 담당자가 사이트에 올린 공지. 안 읽은 공지가 있으면 아이콘에 N이 뜨고, 창을 열면 맨 위에 펼쳐 보여 준 뒤 읽음으로 표시한다.
+async function loadNews(open) {
+  const items = (await chrome.runtime.sendMessage({ type: 'news-get' }).catch(() => null))?.items || [];
+  const unread = items.filter(x => x.unread);
+  $('#news').hidden = !items.length;
+  $('#news-dot').textContent = unread.length;
+  $('#news-dot').hidden = !unread.length;
+  if (!open && !unread.length) return;
+  $('#news-list').replaceChildren(...(items.length ? items.map(x => el('div', { className: `card notice${x.unread ? ' unread' : ''}` },
+    el('div', { className: 'meta' }, ...(x.unread ? [el('span', { className: 'new', textContent: '새 글' })] : []), x.date || ''),
+    el('div', { className: 'nt', textContent: x.title }),
+    ...(x.body ? [el('div', { className: 'nb', textContent: x.body })] : []),
+    ...(x.link ? [el('div', { className: 'row' }, el('button', { textContent: '자세히 보기', onclick: () => { chrome.tabs.create({ url: x.link }); window.close(); } }))] : []),
+  )) : [el('p', { className: 'empty', textContent: '공지가 없습니다.' })]));
+  $('#newsbox').hidden = false;
+  $('#news').setAttribute('aria-expanded', 'true');
+  if (unread.length) {
+    await chrome.runtime.sendMessage({ type: 'news-read', ids: unread.map(x => x.id) }).catch(() => {});
+    $('#news-dot').hidden = true;
+  }
+}
+
 // ── 새 버전 알림 ──
 // ZIP으로 설치한 확장은 브라우저가 자동으로 업데이트하지 않는다. 그래서 팝업을 열 때(12시간에 한 번)
 // 사이트의 version.json을 읽어 더 새 버전이 있으면 알려준다. 보내는 정보는 없고, 받은 것은 버전 번호와 안내 문구뿐이다.
@@ -568,6 +591,11 @@ async function checkUpdate() {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   initNaming();
   checkUpdate();
+  loadNews(false);
+  $('#news').onclick = () => {
+    if (!$('#newsbox').hidden) { $('#newsbox').hidden = true; $('#news').setAttribute('aria-expanded', 'false'); return; }
+    loadNews(true);
+  };
   $('#pagecap').onclick = async () => {
     if (!tab?.id || !/^https?:|^file:/.test(tab.url || '')) return say('이 페이지에서는 캡처할 수 없습니다.');
     $('#pagecap').disabled = true;

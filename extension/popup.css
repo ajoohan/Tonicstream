@@ -65,3 +65,14 @@ details.direct .row input { flex: 1; min-width: 0; }
 .job.canceled, .job.error { opacity: .8; }
 #jobs .card + .card { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .job .bar.busy i { animation: none; margin-left: 0; } }
+
+/* 공지 */
+#news { height: 32px; padding: 0 12px; position: relative; }
+#news-dot { position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; border-radius: 8px; background: #2f6fde; color: #fff;
+  font: 700 10.5px/16px system-ui, sans-serif; font-style: normal; padding: 0 4px; box-shadow: 0 0 0 2px var(--bg); }
+#news[aria-expanded="true"] { border-color: var(--muted); }
+.notice { border-left: 3px solid var(--line); }
+.notice.unread { border-left-color: #2f6fde; }
+.notice .nt { font-weight: 700; font-size: 14.5px; margin: 2px 0 4px; }
+.notice .nb { white-space: pre-wrap; font-size: 13.5px; }
+.notice .new { color: #2f6fde; font-weight: 700; margin-right: 6px; }
