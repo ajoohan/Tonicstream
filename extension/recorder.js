@@ -207,9 +207,7 @@ function cleanup() {
   rec.audioCtx?.close();
   rec = null;
   document.title = 'Tonicstream 화면 녹화';
-  chrome.storage.session.remove('screenRec');
-  chrome.action.setBadgeText({ text: '' });
-  chrome.action.setBadgeBackgroundColor({ color: '#5f6368' });
+  chrome.storage.session.remove('screenRec'); // 배지는 배경이 저장소 변화를 보고 맞춘다 (공지 N 등)
 }
 
 // 보관함 미리보기용: 녹화 화면의 한 장면을 작은 그림으로

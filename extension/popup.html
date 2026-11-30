@@ -8,8 +8,13 @@
 <body>
   <header>
     <h1>영상 저장</h1>
-    <span class="hbtns"><button id="library" title="저장한 영상 기록 보기">보관함</button><button id="refresh" title="새로고침">↻</button></span>
+    <span class="hbtns"><button id="news" title="회사 공지 보기" hidden>공지<i id="news-dot" hidden></i></button><button id="library" title="저장한 영상 기록 보기">보관함</button><button id="refresh" title="새로고침">↻</button></span>
   </header>
+
+  <section id="newsbox" hidden>
+    <h2>공지</h2>
+    <div id="news-list"></div>
+  </section>
 
   <div id="update" class="card" hidden>
     <div><b id="update-title"></b></div>

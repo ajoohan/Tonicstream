@@ -9,7 +9,7 @@
 - 업로드 파일: https://stream.plustonic.com/tonicstream-store.zip
   - 스토어 제출 전용입니다. 자체 업데이트 주소(`update_url`)와 Windows 업데이트 도우미를 뺐습니다. (ZIP 직접 설치용 `tonicstream-extension.zip`을 올리면 거절됩니다.)
   - 배포할 때마다 자동으로 새로 만들어집니다. `manifest.json`이 압축 파일 맨 위에 있어 그대로 올리면 됩니다.
-- 버전: 0.14.6
+- 버전: 0.15.0
 
 ## 2. 제출 순서
 
@@ -129,6 +129,7 @@ Permission justifications:
 - storage: save settings and the reference library (local), and per-tab detection state (session). The library may include public post info read from the saved page (author, date, caption, hashtags, view/like counts). Nothing leaves the browser.
 - Screen recording (no extra permission): getDisplayMedia in the extension's own recorder window; the user picks the screen in the browser's picker. Microphone/camera only when the user turns them on; the camera is shown in a Picture-in-Picture window and not stored.
 - Frame capture / contact sheet / full-page capture: draw <video> frames to a canvas; for cross-origin videos, and for full-page capture, chrome.tabs.captureVisibleTab is used only while the user-started capture runs.
+- Company notices: every few hours the background reads https://stream.plustonic.com/notices.json (static JSON: id, date, title, body, optional https link) and shows a blue "N" badge while there are unread notices; the popup lists them as plain text. No data is sent; which notices were read is kept in local storage. This is data, not code.
 - Update notice code in the popup only runs for unpacked installs (installType "development"); store installs skip it.
 
 How to test:
