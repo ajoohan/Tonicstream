@@ -45,16 +45,32 @@ const STREAM_TYPE = /^application\/(vnd\.apple\.mpegurl|x-mpegurl|dash\+xml)$|^a
 const STREAM_EXT = /\.(m3u8|mpd)$/i;
 // 주소 끝이 아니어도 목록 파일 이름이 들어 있으면 목록으로 본다 (…/master.m3u8/token, …/play?file=a.m3u8 등)
 const STREAM_IN_URL = /\.(m3u8|mpd)(?=$|[/?&#;]|%2f|%3f)/i;
-const SEGMENT_TYPE = /^video\/(mp2t|iso\.segment)$|^audio\/(aac|mp2t)$/;
+const SEGMENT_TYPE = /^video\/(mp2t|iso\.segment)$|^audio\/mp2t$/; // audio/aac는 효과음·음악 파일에도 쓰여 넣지 않는다
+// 주소만 보고 목록이라 판단할 때, 서버가 분명히 다른 형식이라고 알려 주는 응답(설정 API의 JSON, 웹 문서, 그림 등)은 뺀다
+const NOT_LIST_TYPE = /^text\/(html|css|javascript)$|json|javascript|^image\/|^font\//;
+const isDashUrl = s => /\.mpd(?=$|[/?&#;]|%2f|%3f)/i.test(s);
+// 진단 정보에 실을 주소 경로: 길고 무작위로 보이는 부분(서명·토큰)은 가린다
+function maskPath(p) {
+  return p.split('/').map(seg => seg.length >= 16 && /[a-z]/i.test(seg) && /\d/.test(seg) && !/\.(m3u8|mpd|ts|m4s|mp4|m4a|aac|webm)$/i.test(seg) ? '‹가림›' : seg).join('/');
+}
 
 // 진단용: 탭마다 최근에 지나간 영상 관련 응답 몇 개 (주소의 인증값 등은 빼고 기록). 팝업의 "진단 정보 복사"에서 쓴다.
+// 배경이 잠들었다 깨어나도 남도록 session 저장소에 (조금 모아서) 함께 둔다.
 const netLog = new Map(); // 탭 → [{ t, host, path, type, size, kind }]
-function logNet(tabId, url, type, size, kind) {
+const netLogReady = chrome.storage.session.get('netLog').then(r => { for (const [k, v] of r.netLog || []) if (!netLog.has(k)) netLog.set(k, v); }).catch(() => {});
+let netSaveTimer = null;
+function saveNetLog() {
+  clearTimeout(netSaveTimer);
+  netSaveTimer = setTimeout(() => chrome.storage.session.set({ netLog: [...netLog] }).catch(() => {}), 1500);
+}
+function logNet(tabId, url, type, size, kind, ts) {
   if (!netLog.has(tabId)) netLog.set(tabId, []);
   const list = netLog.get(tabId);
-  const path = url.pathname.length > 120 ? url.pathname.slice(0, 60) + '…' + url.pathname.slice(-50) : url.pathname;
-  list.push({ t: Date.now(), host: url.hostname, path, query: url.search ? `(${url.search.length}자)` : '', type, size, kind });
+  let path = maskPath(url.pathname);
+  if (path.length > 120) path = path.slice(0, 60) + '…' + path.slice(-50);
+  list.push({ t: ts || Date.now(), host: url.hostname, path, query: url.search ? `(${url.search.length}자)` : '', type, size, kind });
   if (list.length > 40) list.splice(0, list.length - 40);
+  saveNetLog();
 }
 // 영상과 관련 있어 보이는 응답인지 (진단 기록용)
 const mediaish = (type, url) => /^(video|audio)\/|mpegurl|dash|octet-stream/.test(type) || /\.(m3u8|mpd|ts|m4s|mp4|m4v|m4a|aac|webm|json)(?=$|[/?])/i.test(url.pathname) && /playlist|master|manifest|video|media|stream|hls|dash|seg|chunk|frag/i.test(url.href);
@@ -88,7 +104,7 @@ chrome.webRequest.onHeadersReceived.addListener(
     if (details.statusCode !== 200 && details.statusCode !== 206) return; // 리다이렉트·오류 응답 제외
     const type = header(details.responseHeaders, 'content-type').split(';')[0].trim().toLowerCase();
     const url = new URL(details.url);
-    const isList = STREAM_TYPE.test(type) || STREAM_IN_URL.test(url.pathname + url.search);
+    const isList = STREAM_TYPE.test(type) || (STREAM_IN_URL.test(url.pathname + url.search) && !NOT_LIST_TYPE.test(type));
     let tabId = details.tabId;
     if (tabId < 0) {
       // 이 확장이 직접 보낸 요청은 건너뛴다. 사이트의 서비스 워커가 받은 목록이면 그 사이트를 연 탭의 것으로 본다.
@@ -97,8 +113,8 @@ chrome.webRequest.onHeadersReceived.addListener(
       if (tabId < 0) return;
     }
     const size0 = totalSize(details.responseHeaders);
-    if (isList || mediaish(type, url)) logNet(tabId, url, type, size0, isList ? 'list' : '');
-    if (isList) { markStream(tabId, details.timeStamp, details.url, /dash/.test(type) || /\.mpd(?=$|[/?&#;])/i.test(url.pathname + url.search) ? 'dash' : 'hls', details.initiator); return; }
+    if (isList || mediaish(type, url)) logNet(tabId, url, type, size0, isList ? 'list' : '', details.timeStamp);
+    if (isList) { markStream(tabId, details.timeStamp, details.url, /dash/.test(type) || isDashUrl(url.pathname + url.search) ? 'dash' : 'hls', details.initiator); return; }
     // 조각만 보이고 목록은 못 찾은 경우: 스트리밍 페이지라는 것만 기억한다 (팝업이 "원본 파일 없음" 대신 알맞은 안내를 하게)
     if (SEGMENT_TYPE.test(type) || (isSegmentUrl(url) && /\.(ts|m4s)$/i.test(url.pathname))) { markStream(tabId, details.timeStamp, details.url, null, details.initiator); return; }
     if (!looksLikeVideo(type, url, details.responseHeaders) || isSegmentUrl(url)) return;
@@ -143,7 +159,9 @@ async function updateBadge(tabId) {
 // 배경이 잠들어 있다 깨어날 때는 "페이지가 바뀜" 신호가 "영상 파일 발견" 신호보다 늦게 도착할 수 있다.
 // 도착 순서로 지우면 새 페이지에서 방금 찾은 파일까지 지워지므로, 실제 발생 시각으로 판단한다.
 async function clearTab(tabId, before = Infinity) {
-  netLog.delete(tabId);
+  // 진단 기록도 새 페이지보다 먼저 받은 것만 지운다 (늦게 도착한 "페이지 바뀜" 신호가 새 기록을 지우지 않게)
+  const nl = netLog.get(tabId);
+  if (nl) { const keep = nl.filter(n => n.t >= before); if (keep.length) netLog.set(tabId, keep); else netLog.delete(tabId); saveNetLog(); }
   await streamTabsReady;
   if ((streamTabs.get(tabId)?.ts ?? Infinity) < before || before === Infinity) {
     if (streamTabs.delete(tabId)) chrome.storage.session.set({ streamTabs: [...streamTabs] });
@@ -388,15 +406,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // 팝업이 페이지 안에서 찾아낸 조각 목록 주소 (확장이 켜지기 전에 불러온 것 등)
   if (msg.type === 'add-streams') {
     const items = (Array.isArray(msg.items) ? msg.items : []).filter(u => typeof u === 'string' && /^https?:/.test(u)).slice(0, 12);
-    (async () => { for (const u of items) await markStream(msg.tabId, Date.now(), u, /\.mpd(\?|$)/i.test(u) ? 'dash' : 'hls', ''); })()
+    (async () => { for (const u of items) await markStream(msg.tabId, Date.now(), u, isDashUrl(u) ? 'dash' : 'hls', ''); })()
       .then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;
   }
   if (msg.type === 'hls-probe') { hlsProbe(msg).then(sendResponse, e => sendResponse({ ok: false, error: e.message })); return true; }
   // 진단 정보: 이 탭에서 본 영상 관련 응답, 찾은 스트리밍 목록, 원본 파일 (주소의 인증값 등은 빼고)
   if (msg.type === 'diag') {
-    Promise.all([streamTabsReady, load()]).then(([, media]) => {
-      const strip = u => { try { const x = new URL(u); return `${x.hostname}${x.pathname}${x.search ? ` (+${x.search.length}자)` : ''}`; } catch { return ''; } };
+    Promise.all([streamTabsReady, load(), netLogReady]).then(([, media]) => {
+      const strip = u => { try { const x = new URL(u); return `${x.hostname}${maskPath(x.pathname)}${x.search ? ` (+${x.search.length}자)` : ''}`; } catch { return ''; } };
       sendResponse({ net: netLog.get(msg.tabId) || [], streamAny: streamTabs.has(msg.tabId), lists: (streamTabs.get(msg.tabId)?.hls || []).map(h => `${h.kind} ${strip(h.url)}`),
         files: (media[msg.tabId] || []).map(f => `${f.type} ${f.size || '?'} ${strip(f.url)}`) });
     });
