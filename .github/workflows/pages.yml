@@ -75,12 +75,17 @@ jobs:
           ids = set()
           for i, n in enumerate(items, 1):
               if not isinstance(n, dict): sys.exit(f'{i}번째 공지가 {{ ... }} 형식이 아닙니다.')
+              for k in ('id', 'title', 'body', 'date', 'link', 'until'):
+                  if k in n and not isinstance(n[k], str): sys.exit(f'{i}번째 공지의 "{k}"는 따옴표로 감싼 글자여야 합니다. 예) "{k}": "{n[k]}"')
               for k in ('id', 'title'):
                   if not str(n.get(k, '')).strip(): sys.exit(f'{i}번째 공지에 "{k}"가 없습니다.')
+              if len(n.get('title', '')) > 80: print(f'주의: {i}번째 공지 제목이 80자를 넘어 뒤가 잘립니다.')
+              if len(n.get('body', '')) > 800: print(f'주의: {i}번째 공지 본문이 800자를 넘어 뒤가 잘립니다.')
               if n['id'] in ids: sys.exit(f'공지 id "{n["id"]}"가 두 번 쓰였습니다. id는 공지마다 달라야 합니다.')
               ids.add(n['id'])
               if n.get('link') and not str(n['link']).startswith('https://'): sys.exit(f'{i}번째 공지의 link는 https:// 로 시작해야 합니다.')
               if n.get('until') and not re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(n['until'])): sys.exit(f'{i}번째 공지의 until은 2026-12-31 형식이어야 합니다.')
+          if len(items) > 100: print('주의: 공지가 100개를 넘습니다. 지난 공지는 지워 주세요.')
           print(f'notices.json OK: 공지 {len(items)}개')
           PY
 
