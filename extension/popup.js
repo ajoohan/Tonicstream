@@ -295,7 +295,7 @@ async function copyDiag() {
   ]);
   let site = '';
   try { const u = new URL(tab.url); site = `${u.hostname}${u.pathname}`; } catch {}
-  const lines = [`Tonicstream ${chrome.runtime.getManifest().version} 진단 · ${new Date().toISOString().slice(0, 16)}`, `페이지: ${site}`,
+  const lines = [`Tonicstream ${chrome.runtime.getManifest().version} 진단 · ${new Date().toLocaleString('ko-KR', { hour12: false })}`, `페이지: ${site}`,
     `스트리밍 감지: ${bg?.streamAny ? '예' : '아니요'} · 목록 ${bg?.lists?.length || 0}개 · 원본 파일 ${bg?.files?.length || 0}개`];
   for (const l of bg?.lists || []) lines.push(`  목록: ${l}`);
   for (const f of bg?.files || []) lines.push(`  파일: ${f}`);
@@ -309,7 +309,7 @@ async function copyDiag() {
   }
   const text = lines.join('\n');
   try { await navigator.clipboard.writeText(text); say('진단 정보를 복사했습니다. 담당자에게 붙여 넣어 보내 주세요.'); }
-  catch { say('복사하지 못했습니다. 아래 내용을 직접 복사해 주세요.'); $('#msg').textContent += '\n' + text; }
+  catch { say('복사하지 못했습니다. 아래 내용을 직접 복사해 주세요.\n\n' + text); $('#msg').style.whiteSpace = 'pre-wrap'; $('#msg').style.userSelect = 'text'; }
 }
 
 // 주소로 직접 받기: 개발자 도구 등에서 찾은 영상 주소(mp4·m3u8·mpd)를 넣어 받는다
