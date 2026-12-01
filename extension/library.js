@@ -53,7 +53,7 @@ const metaText = m => (m ? [m.author, m.caption, (m.hashtags || []).map(h => '#'
 
 function card(it) {
   const thumb = el('div', { className: 'thumb', textContent: it.thumb ? '' : '미리보기 없음' });
-  if (it.thumb.startsWith('data:image/')) thumb.style.backgroundImage = `url("${it.thumb}")`;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb || '')) thumb.style.backgroundImage = `url("${it.thumb}")`;
   const board = el('input', { type: 'text', value: boardOf(it), placeholder: '보드 (예: 가을 캠페인)', onchange: e => edit(it.id, { board: e.target.value.trim() }) });
   board.setAttribute('list', 'boards');
   const tags = el('input', { type: 'text', value: it.tags, placeholder: '태그 (쉼표로 구분)', onchange: e => edit(it.id, { tags: e.target.value.trim() }) });

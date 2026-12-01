@@ -148,10 +148,11 @@ async function updateBadge(tabId) {
   const [media, { tabRec, videoRecs, screenRec }] = await Promise.all([load(), chrome.storage.session.get(['tabRec', 'videoRecs', 'screenRec'])]);
   const rec = !!screenRec || tabRec?.tabId === tabId || !!videoRecs?.[tabId]?.length;
   const n = media[tabId]?.length || 0;
+  await badgeColorReady; // 전체 배지 색을 아직 못 읽었으면 기다린다 (배경이 막 깨어난 경우 회색으로 잘못 칠하지 않게)
   // 녹화가 끝나면 색을 되돌리고, 표시할 것이 없으면 탭별 글자를 비워(null) 전체 배지(화면 녹화 REC)를 따르게 한다
   try {
     // 표시할 것이 없는 탭은 전체 배지(공지 N 등)가 보이므로 색도 전체 배지에 맞춘다 (탭별 색은 지우는 방법이 없음)
-    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor || '#5f6368' }).catch(() => {});
+    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
     chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : n ? String(n) : null }).catch(() => {});
   } catch { chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); }
 }
@@ -163,7 +164,8 @@ const NEWS_URL = 'https://stream.plustonic.com/notices.json';
 const VERSION_URL = 'https://stream.plustonic.com/version.json';
 const NEWS_EVERY = 3 * 3600_000;
 const NEWS_COLOR = '#2f6fde';
-let globalBadgeColor = null; // 마지막으로 칠한 전체 배지 색 (배경이 다시 깨어나면 session 저장소에서 되찾는다)
+let globalBadgeColor = '#5f6368'; // 마지막으로 칠한 전체 배지 색 (배경이 다시 깨어나면 session 저장소에서 되찾는다)
+const badgeColorReady = chrome.storage.session.get('badgeColor').then(r => { if (r.badgeColor) globalBadgeColor = r.badgeColor; }).catch(() => {});
 const VERSION_RE = /^\d{1,5}(\.\d{1,5}){1,3}$/;
 function isNewer(a, b) {
   const x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -214,7 +216,7 @@ function applyGlobalBadge() {
     const color = screenRec ? '#e5484d' : count ? NEWS_COLOR : '#5f6368';
     await chrome.action.setBadgeBackgroundColor({ color });
     await chrome.action.setBadgeText({ text: screenRec ? 'REC' : count ? 'N' : '' });
-    if (globalBadgeColor === null) globalBadgeColor = (await chrome.storage.session.get('badgeColor')).badgeColor || '#5f6368';
+    await badgeColorReady;
     if (color !== globalBadgeColor) {
       globalBadgeColor = color;
       await chrome.storage.session.set({ badgeColor: color });
@@ -962,11 +964,16 @@ function logSave(entry) {
 const THUMB_MAX = 20_000;
 
 // 저장 공간이 모자라면 오래된 절반의 미리보기를 지우고 한 번 더 시도
+// 그래도 모자라면 모든 미리보기를 지우고, 마지막으로 표시 없는 오래된 기록을 덜어 낸다. 끝내 못 하면 오류를 알린다.
 async function saveLibrary(library) {
-  try { await chrome.storage.local.set({ library }); } catch {
-    const half = Math.floor(library.length / 2);
-    await chrome.storage.local.set({ library: library.map((x, i) => i >= half ? { ...x, thumb: '' } : x) });
-  }
+  const half = Math.floor(library.length / 2);
+  const tries = [library, library.map((x, i) => (i >= half ? { ...x, thumb: '' } : x)), library.map(x => ({ ...x, thumb: '' }))];
+  const marked = x => x.board || x.rating || x.memo || x.tags;
+  const noThumb = tries[2];
+  tries.push(noThumb.filter((x, i) => i < 50 || marked(x)));
+  let err;
+  for (const t of tries) { try { await chrome.storage.local.set({ library: t }); return; } catch (e) { err = e; } }
+  throw new Error(`보관함 저장 공간이 부족합니다: ${err?.message || ''}`);
 }
 
 // 보관함 기록과 브라우저의 다운로드 항목이 같은 저장인지: 이 확장이 시작했고, 시작 시각이 기록 시각과 가깝다
@@ -1013,7 +1020,7 @@ function importLibrary(list) {
       library.push({
         id: str(x.id, 64), ts: Number(x.ts) || Date.now(), kind: str(x.kind, 40), title: str(x.title, 200),
         pageUrl: /^https?:/.test(x.pageUrl || '') ? str(x.pageUrl, 2000) : '', site: str(x.site, 100), filename: str(x.filename, 300),
-        downloadId: null, thumb: /^data:image\/(jpeg|png|webp);base64,/.test(x.thumb || '') && x.thumb.length <= THUMB_MAX ? x.thumb : '',
+        downloadId: null, thumb: /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(x.thumb || '') && x.thumb.length <= THUMB_MAX ? x.thumb : '',
         memo: str(x.memo, 500), tags: str(x.tags, 200), board: str(x.board, 40).trim(), rating: Math.max(0, Math.min(5, Math.round(Number(x.rating) || 0))),
         ...(m ? { meta: { author: str(m.author, 80), published: str(m.published, 40), caption: str(m.caption, 600),
           hashtags: (Array.isArray(m.hashtags) ? m.hashtags : []).map(h => str(h, 40)).slice(0, 20), views: Number(m.views) || 0, likes: Number(m.likes) || 0 } } : {}),
