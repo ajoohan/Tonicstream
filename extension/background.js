@@ -972,7 +972,14 @@ async function saveLibrary(library) {
   const noThumb = tries[2];
   tries.push(noThumb.filter((x, i) => i < 50 || marked(x)));
   let err;
-  for (const t of tries) { try { await chrome.storage.local.set({ library: t }); return; } catch (e) { err = e; } }
+  for (const t of tries) {
+    try {
+      await chrome.storage.local.set({ library: t });
+      // 기록을 덜어 냈으면 보관함 화면이 한 번 알려 줄 수 있게 남긴다
+      if (t.length < library.length) chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: library.length - t.length } }).catch(() => {});
+      return t;
+    } catch (e) { err = e; }
+  }
   throw new Error(`보관함 저장 공간이 부족합니다: ${err?.message || ''}`);
 }
 
@@ -1001,7 +1008,7 @@ chrome.downloads.onChanged.addListener(d => {
     if (!library.some(mine)) return;
     const next = failed ? library.filter(x => !mine(x))
       : library.map(x => mine(x) ? { ...x, filename: finalName(x.filename, d.filename.current) } : x);
-    await chrome.storage.local.set({ library: next });
+    await saveLibrary(next);
   }).catch(e => console.warn('보관함 수정 실패', e));
 });
 
@@ -1036,8 +1043,8 @@ function importLibrary(list) {
       if (i === 0) { if (library.length > LIBRARY_HARD_MAX) library.pop(); else break; }
       else library.splice(i, 1);
     }
-    added = library.filter(x => fresh.has(x.id)).length; // 실제로 남은 것만 센다
-    await saveLibrary(library);
+    const saved = await saveLibrary(library);
+    added = saved.filter(x => fresh.has(x.id)).length; // 실제로 저장된 것만 센다 (공간이 모자라 덜어 낸 것은 빼고)
   });
   const p = libraryQueue.then(() => ({ ok: true, added }));
   libraryQueue = libraryQueue.catch(e => console.warn('보관함 가져오기 실패', e));
@@ -1052,7 +1059,7 @@ function updateLibrary(id, change) {
         memo: String(change.memo ?? x.memo).slice(0, 500), tags: String(change.tags ?? x.tags).slice(0, 200),
         board: String(change.board ?? x.board ?? '').trim().slice(0, 40),
         rating: Math.max(0, Math.min(5, Math.round(Number(change.rating ?? x.rating ?? 0)) || 0)) } : x);
-    await chrome.storage.local.set({ library: next });
+    await saveLibrary(next);
   }).catch(e => console.warn('보관함 수정 실패', e));
   return libraryQueue;
 }

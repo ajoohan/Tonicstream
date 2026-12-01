@@ -52,8 +52,9 @@ function metaLine(m) {
 const metaText = m => (m ? [m.author, m.caption, (m.hashtags || []).map(h => '#' + h).join(' ')].join(' ') : '');
 
 function card(it) {
-  const thumb = el('div', { className: 'thumb', textContent: it.thumb ? '' : '미리보기 없음' });
-  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb || '')) thumb.style.backgroundImage = `url("${it.thumb}")`;
+  const okThumb = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb || '');
+  const thumb = el('div', { className: 'thumb', textContent: okThumb ? '' : '미리보기 없음' });
+  if (okThumb) thumb.style.backgroundImage = `url("${it.thumb}")`;
   const board = el('input', { type: 'text', value: boardOf(it), placeholder: '보드 (예: 가을 캠페인)', onchange: e => edit(it.id, { board: e.target.value.trim() }) });
   board.setAttribute('list', 'boards');
   const tags = el('input', { type: 'text', value: it.tags, placeholder: '태그 (쉼표로 구분)', onchange: e => edit(it.id, { tags: e.target.value.trim() }) });
@@ -223,3 +224,9 @@ $('#clear').onclick = async () => {
   if (items.length && confirm(`기록 ${items.length}개를 모두 지울까요? 영상 파일은 지워지지 않습니다.`)) await chrome.runtime.sendMessage({ type: 'library-update', clearAll: true });
 };
 load();
+// 저장 공간이 모자라 오래된 기록을 덜어 냈으면 한 번 알려 준다
+chrome.storage.local.get('libraryTrimmed').then(({ libraryTrimmed: t }) => {
+  if (!t?.removed) return;
+  say(`저장 공간이 모자라 보드·별점·메모·태그가 없는 오래된 기록 ${t.removed}개를 정리했습니다. 남겨 둘 기록에는 별점이나 보드를 달아 두세요.`);
+  chrome.storage.local.remove('libraryTrimmed');
+}).catch(() => {});
