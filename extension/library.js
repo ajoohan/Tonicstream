@@ -196,7 +196,11 @@ function flush() {
 }
 $('#list').addEventListener('focusout', () => setTimeout(flush, 200));
 
-chrome.storage.onChanged.addListener((changes, area) => { if (area === 'local' && changes.library) load(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local') return;
+  if (changes.library) load();
+  if (changes.libraryTrimmed?.newValue) showTrimmed(); // 이 화면에서 고치다가 정리된 경우에도 바로 알린다
+});
 $('#q').oninput = render;
 $('#f-kind').onchange = e => { view.kind = e.target.value; render(); };
 $('#f-rating').onchange = e => { view.minRating = Number(e.target.value); render(); };
@@ -225,8 +229,11 @@ $('#clear').onclick = async () => {
 };
 load();
 // 저장 공간이 모자라 오래된 기록을 덜어 냈으면 한 번 알려 준다
-chrome.storage.local.get('libraryTrimmed').then(({ libraryTrimmed: t }) => {
-  if (!t?.removed) return;
-  say(`저장 공간이 모자라 보드·별점·메모·태그가 없는 오래된 기록 ${t.removed}개를 정리했습니다. 남겨 둘 기록에는 별점이나 보드를 달아 두세요.`);
-  chrome.storage.local.remove('libraryTrimmed');
-}).catch(() => {});
+function showTrimmed() {
+  chrome.storage.local.get('libraryTrimmed').then(({ libraryTrimmed: t }) => {
+    if (!t?.removed) return;
+    say(`저장 공간이 모자라 보드·별점·메모·태그가 없는 오래된 기록 ${t.removed}개를 정리했습니다. 남겨 둘 기록에는 별점이나 보드를 달아 두세요.`);
+    chrome.storage.local.remove('libraryTrimmed');
+  }).catch(() => {});
+}
+showTrimmed();

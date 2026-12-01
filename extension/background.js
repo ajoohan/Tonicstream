@@ -976,7 +976,11 @@ async function saveLibrary(library) {
     try {
       await chrome.storage.local.set({ library: t });
       // 기록을 덜어 냈으면 보관함 화면이 한 번 알려 줄 수 있게 남긴다
-      if (t.length < library.length) chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: library.length - t.length } }).catch(() => {});
+      if (t.length < library.length) {
+        // 아직 알리지 못한 정리가 있으면 개수를 더한다
+        const { libraryTrimmed: prev } = await chrome.storage.local.get('libraryTrimmed');
+        await chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: (prev?.removed || 0) + library.length - t.length } }).catch(() => {});
+      }
       return t;
     } catch (e) { err = e; }
   }
