@@ -351,7 +351,7 @@ chrome.webRequest.onHeadersReceived.addListener(
 // 확장 자체 화면(팝업·보관함·녹화 창·숨겨진 페이지)에서만 받는 요청. 웹페이지에 들어간 content.js가 보낸 것은 거절한다.
 const captureTabs = new Set(); // 페이지 전체 캡처가 진행 중인 탭
 const EXT_ONLY = new Set(['capture-start', 'tabrec-start', 'tabrec-stop', 'tabrec-ended', 'download', 'shot-tab', 'log-save', 'library-update', 'probe-media',
-  'library-import', 'diag', 'news-get', 'news-read', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams']);
+  'library-import', 'library-trim-seen', 'diag', 'news-get', 'news-read', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams']);
 const SAVE_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv', 'mkv', 'png', 'm4a', 'weba']);
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -457,6 +457,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   }
   if (msg.type === 'log-save') { logSave(msg.entry); return; }
   // 보관함 백업 파일 가져오기: 같은 기록(id)은 건너뛰고 새 것만 더한다
+  // 보관함 화면이 "정리했습니다" 안내를 보여 줬다: 보여 준 개수만큼 뺀다 (그사이 새로 정리된 것은 남겨 다음에 알린다)
+  if (msg.type === 'library-trim-seen') {
+    const seen = Math.max(0, Number(msg.removed) || 0);
+    libraryQueue = libraryQueue.then(async () => {
+      const { libraryTrimmed: cur } = await chrome.storage.local.get('libraryTrimmed');
+      const left = (cur?.removed || 0) - seen;
+      if (left > 0) await chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: left } });
+      else await chrome.storage.local.remove('libraryTrimmed');
+    }).catch(() => {});
+    libraryQueue.then(() => sendResponse({ ok: true }));
+    return true;
+  }
   if (msg.type === 'library-import') { importLibrary(msg.items).then(sendResponse, e => sendResponse({ ok: false, error: e.message })); return true; }
   if (msg.type === 'library-update') {
     // 전체 삭제는 clearAll로만. id가 빠진 요청이 전체 삭제로 읽히지 않게 한다.
