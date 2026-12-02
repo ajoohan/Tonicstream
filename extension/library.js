@@ -233,7 +233,8 @@ function showTrimmed() {
   chrome.storage.local.get('libraryTrimmed').then(({ libraryTrimmed: t }) => {
     if (!t?.removed) return;
     say(`저장 공간이 모자라 보드·별점·메모·태그가 없는 오래된 기록 ${t.removed}개를 정리했습니다. 남겨 둘 기록에는 별점이나 보드를 달아 두세요.`);
-    chrome.storage.local.remove('libraryTrimmed');
+    // 그사이 새로 정리돼 개수가 바뀌었으면 지우지 않는다 (다음 알림에서 합계로 보여 준다)
+    return chrome.storage.local.get('libraryTrimmed').then(({ libraryTrimmed: now }) => { if (now?.at === t.at) return chrome.storage.local.remove('libraryTrimmed'); });
   }).catch(() => {});
 }
 showTrimmed();
