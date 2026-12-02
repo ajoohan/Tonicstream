@@ -973,16 +973,16 @@ async function saveLibrary(library) {
   tries.push(noThumb.filter((x, i) => i < 50 || marked(x)));
   let err;
   for (const t of tries) {
-    try {
-      await chrome.storage.local.set({ library: t });
-      // 기록을 덜어 냈으면 보관함 화면이 한 번 알려 줄 수 있게 남긴다
-      if (t.length < library.length) {
-        // 아직 알리지 못한 정리가 있으면 개수를 더한다
+    try { await chrome.storage.local.set({ library: t }); } catch (e) { err = e; continue; }
+    // 기록을 덜어 냈으면 보관함 화면이 한 번 알려 줄 수 있게 남긴다 (아직 알리지 못한 정리가 있으면 개수를 더한다).
+    // 이 기록이 실패해도 저장은 이미 끝났으므로 더 덜어 내지 않는다.
+    if (t.length < library.length) {
+      try {
         const { libraryTrimmed: prev } = await chrome.storage.local.get('libraryTrimmed');
-        await chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: (prev?.removed || 0) + library.length - t.length } }).catch(() => {});
-      }
-      return t;
-    } catch (e) { err = e; }
+        await chrome.storage.local.set({ libraryTrimmed: { at: Date.now(), removed: (prev?.removed || 0) + library.length - t.length } });
+      } catch {}
+    }
+    return t;
   }
   throw new Error(`보관함 저장 공간이 부족합니다: ${err?.message || ''}`);
 }

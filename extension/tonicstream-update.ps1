@@ -10,6 +10,33 @@ function Done($msg, $color = 'Green') {
   Write-Host $msg -ForegroundColor $color
   if (-not $env:TONIC_NOPAUSE) { Read-Host '창을 닫으려면 Enter' | Out-Null }
 }
+# 바탕화면 "Tonicstream 업데이트" 바로가기: 없으면 만들지 묻고(처음 한 번), 있는데 다른(옮겨졌거나 지운) 폴더를 가리키면 지금 폴더로 고친다.
+function Fix-Shortcut {
+  try {
+    $desk = [Environment]::GetFolderPath('Desktop')
+    if (-not $desk) { return }
+    $lnk = Join-Path $desk 'Tonicstream 업데이트.lnk'
+    $target = Join-Path $Ext 'Tonicstream-update.cmd'
+    $shell = New-Object -ComObject WScript.Shell
+    if (Test-Path -LiteralPath $lnk) {
+      $sc = $shell.CreateShortcut($lnk)
+      if ($sc.TargetPath -eq $target) { return }
+      $sc.TargetPath = $target; $sc.WorkingDirectory = $Ext; $sc.Save()
+      Write-Host '바탕화면 바로가기가 예전 폴더를 가리키고 있어 지금 폴더로 고쳤습니다.'
+      return
+    }
+    if ($env:TONIC_NOPAUSE) { return }
+    $ans = Read-Host '바탕화면에 "Tonicstream 업데이트" 바로가기를 만들까요? (Y/N)'
+    if ($ans -match '^[Yy예]') {
+      $sc = $shell.CreateShortcut($lnk)
+      $sc.TargetPath = $target
+      $sc.WorkingDirectory = $Ext
+      $sc.IconLocation = "$env:SystemRoot\System32\shell32.dll,238"
+      $sc.Save()
+      Write-Host '바로가기를 만들었습니다. 다음부터는 바탕화면에서 더블클릭하세요.'
+    }
+  } catch {}
+}
 try {
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
   $Host.UI.RawUI.WindowTitle = 'Tonicstream 업데이트'
@@ -22,6 +49,7 @@ try {
   Write-Host '새 버전을 확인하는 중…'
   $remote = (Invoke-RestMethod -Uri "$Site/version.json?t=$([DateTime]::UtcNow.Ticks)" -UseBasicParsing).version
   if ([version]$remote -le [version]$local -and -not $env:TONIC_FORCE) {
+    Fix-Shortcut
     Done "이미 최신 버전($local)입니다."
     return
   }
@@ -60,22 +88,7 @@ try {
   }
   Copy-Item -LiteralPath (Join-Path $new 'manifest.json') -Destination $manifest -Force
 
-  # 다음부터 찾기 쉽게 바탕화면에 바로가기를 만들어 둘지 묻는다 (처음 한 번)
-  try {
-    $desk = [Environment]::GetFolderPath('Desktop')
-    $lnk = Join-Path $desk 'Tonicstream 업데이트.lnk'
-    if ($desk -and -not (Test-Path $lnk) -and -not $env:TONIC_NOPAUSE) {
-      $ans = Read-Host '바탕화면에 "Tonicstream 업데이트" 바로가기를 만들까요? (Y/N)'
-      if ($ans -match '^[Yy예]') {
-        $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-        $sc.TargetPath = Join-Path $Ext 'Tonicstream-update.cmd'
-        $sc.WorkingDirectory = $Ext
-        $sc.IconLocation = "$env:SystemRoot\System32\shell32.dll,238"
-        $sc.Save()
-        Write-Host '바로가기를 만들었습니다. 다음부터는 바탕화면에서 더블클릭하세요.'
-      }
-    }
-  } catch {}
+  Fix-Shortcut
 
   Done "$remote 버전으로 바꿨습니다. Edge에서 Tonicstream 아이콘을 눌러 맨 위의 [지금 적용]을 누르세요. (또는 Edge를 껐다 켜기)"
 } catch {
