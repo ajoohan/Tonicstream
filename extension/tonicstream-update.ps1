@@ -10,8 +10,11 @@ function Done($msg, $color = 'Green') {
   Write-Host $msg -ForegroundColor $color
   if (-not $env:TONIC_NOPAUSE) { Read-Host '창을 닫으려면 Enter' | Out-Null }
 }
-# 바탕화면 "Tonicstream 업데이트" 바로가기: 없으면 만들지 묻고(처음 한 번), 있는데 다른(옮겨졌거나 지운) 폴더를 가리키면 지금 폴더로 고친다.
-function Fix-Shortcut {
+# 바탕화면 "Tonicstream 업데이트" 바로가기
+# - 있는데 가리키는 파일이 없어졌으면(확장 폴더를 옮기거나 지움) 지금 폴더로 고친다.
+#   가리키는 파일이 아직 있으면 건드리지 않는다 (다른 곳에 풀어 둔 복사본에서 실행해도 바로가기를 빼앗지 않게).
+# - 없으면 -Ask일 때만(실제로 업데이트한 뒤) 만들지 묻는다.
+function Fix-Shortcut([switch]$Ask) {
   try {
     $desk = [Environment]::GetFolderPath('Desktop')
     if (-not $desk) { return }
@@ -20,12 +23,12 @@ function Fix-Shortcut {
     $shell = New-Object -ComObject WScript.Shell
     if (Test-Path -LiteralPath $lnk) {
       $sc = $shell.CreateShortcut($lnk)
-      if ($sc.TargetPath -eq $target) { return }
+      if ($sc.TargetPath -eq $target -or ($sc.TargetPath -and (Test-Path -LiteralPath $sc.TargetPath))) { return }
       $sc.TargetPath = $target; $sc.WorkingDirectory = $Ext; $sc.Save()
       Write-Host '바탕화면 바로가기가 예전 폴더를 가리키고 있어 지금 폴더로 고쳤습니다.'
       return
     }
-    if ($env:TONIC_NOPAUSE) { return }
+    if (-not $Ask -or $env:TONIC_NOPAUSE) { return }
     $ans = Read-Host '바탕화면에 "Tonicstream 업데이트" 바로가기를 만들까요? (Y/N)'
     if ($ans -match '^[Yy예]') {
       $sc = $shell.CreateShortcut($lnk)
@@ -88,7 +91,7 @@ try {
   }
   Copy-Item -LiteralPath (Join-Path $new 'manifest.json') -Destination $manifest -Force
 
-  Fix-Shortcut
+  Fix-Shortcut -Ask
 
   Done "$remote 버전으로 바꿨습니다. Edge에서 Tonicstream 아이콘을 눌러 맨 위의 [지금 적용]을 누르세요. (또는 Edge를 껐다 켜기)"
 } catch {
