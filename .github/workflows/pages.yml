@@ -3,7 +3,7 @@ name: Deploy stream.plustonic.com
 on:
   push:
     branches: [main]
-    paths: ["docs/**", "extension/**", "scripts/**", "release-notes.txt", ".github/workflows/pages.yml"]
+    paths: ["docs/**", "extension/**", "installer/**", "scripts/**", "release-notes.txt", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,19 @@ jobs:
           (cd extension && find . -type f ! -name '.*' ! -name files.txt | sed 's|^\./||' | sort > files.txt && echo files.txt >> files.txt)
           cd extension && zip -qr ../docs/tonicstream-extension.zip . -x '.*'
           cd .. && unzip -l docs/tonicstream-extension.zip
+
+      # Windows 설치·업데이트 프로그램 (installer/). 표준 라이브러리만 써서 외부에서 받는 것 없이 만든다.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Build Windows installer
+        run: |
+          cd installer
+          go vet ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-H windowsgui -s -w" -o ../docs/Tonicstream-Setup.exe .
+          ls -la ../docs/Tonicstream-Setup.exe
 
       # Edge 스토어 제출용 ZIP: 자체 업데이트 주소(update_url)와 Windows 업데이트 도우미를 뺀 것.
       # 스토어 설치본은 Edge가 업데이트하므로 둘 다 필요 없고, 스토어는 update_url이 있으면 받지 않는다.

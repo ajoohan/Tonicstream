@@ -577,7 +577,7 @@ async function checkUpdate() {
   if (updateCheck.dismissed === updateCheck.latest) return; // "나중에"를 누른 버전은 다시 묻지 않는다 (더 새 버전이 나오면 다시 알림)
   $('#update-title').textContent = `새 버전 ${updateCheck.latest} 출시 (지금 ${manifest.version})`;
   $('#update-notes').replaceChildren(...(updateCheck.notes || []).map(n => el('li', { textContent: n })),
-    el('li', { className: 'how', textContent: '업데이트: 바탕화면의 "Tonicstream 업데이트" 또는 확장 폴더의 Tonicstream-update.cmd를 더블클릭 → 끝나면 이 창을 다시 열어 [지금 적용]' }));
+    el('li', { className: 'how', textContent: '업데이트: 바탕화면의 "Tonicstream 업데이트"를 더블클릭 (없으면 [업데이트 방법]에서 설치 프로그램을 받아 실행) → 끝나면 이 창을 다시 열어 [지금 적용]' }));
   $('#update-get').textContent = '업데이트 방법';
   $('#update-get').onclick = () => { chrome.tabs.create({ url: UPDATE_PAGE }); window.close(); };
   $('#update-later').onclick = async () => {
