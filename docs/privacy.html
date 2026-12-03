@@ -45,6 +45,9 @@ p, li { color:var(--fg); }
   <h2>3. 공지와 새 버전 확인</h2>
   <p>확장은 몇 시간에 한 번 <code>stream.plustonic.com/notices.json</code>(회사 공지)을 읽어, 안 읽은 공지가 있으면 아이콘에 표시합니다. 어떤 공지를 읽었는지는 사용자의 브라우저에만 저장됩니다. ZIP으로 설치한 경우에는 함께 <code>stream.plustonic.com/version.json</code> 파일을 읽어 새 버전이 있는지 확인합니다. 이때 사용자 정보는 보내지 않으며, 일반적인 웹 접속과 같이 접속 기록(IP 주소 등)만 호스팅 서버(GitHub Pages)에 남을 수 있습니다. 회사 PC에 정책으로 설치한 경우에는 브라우저가 몇 시간마다 <code>stream.plustonic.com/updates.xml</code>을 읽어 스스로 업데이트하며, 이때도 사용자 정보는 보내지 않습니다.</p>
 
+  <h2>3-1. Windows 설치 프로그램</h2>
+  <p>설치 프로그램(Tonicstream-Setup.exe)은 이미 설치된 Tonicstream 폴더를 찾기 위해 이 PC의 Edge·Chrome 설정 파일을 <b>읽기만</b> 합니다. 브라우저 설정은 바꾸지 않으며, 읽은 내용을 어디에도 보내지 않습니다. 인터넷으로는 <code>stream.plustonic.com</code>에서 버전 정보와 확장 파일만 받습니다. 예약 작업이나 백그라운드 실행을 만들지 않고, 사용자가 실행할 때만 동작합니다.</p>
+
   <h2>4. 권한을 사용하는 이유</h2>
   <ul>
     <li><strong>모든 사이트 접근, 네트워크 요청 보기</strong>: 페이지 속 영상과 원본 영상 파일을 찾기 위해</li>
