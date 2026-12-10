@@ -4,6 +4,8 @@ package main
 
 import (
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -159,9 +161,77 @@ func shortcut(target string, ask bool) {
 		"$s=(New-Object -ComObject WScript.Shell).CreateShortcut("+q(lnk)+");$s.TargetPath="+q(target)+";$s.WorkingDirectory="+q(filepath.Dir(target))+";$s.Description='Tonicstream 설치·업데이트';$s.Save()")).Run()
 }
 
+// Windows "인터넷 옵션"의 프록시 설정 (회사망 등). 자동 구성 스크립트(PAC)는 지원하지 않는다.
+func systemProxy() func(*http.Request) (*url.URL, error) {
+	var key syscall.Handle
+	path, _ := syscall.UTF16PtrFromString(`Software\Microsoft\Windows\CurrentVersion\Internet Settings`)
+	if syscall.RegOpenKeyEx(syscall.HKEY_CURRENT_USER, path, 0, syscall.KEY_READ, &key) != nil {
+		return http.ProxyFromEnvironment
+	}
+	defer syscall.RegCloseKey(key)
+	read := func(name string) ([]byte, uint32) {
+		n, _ := syscall.UTF16PtrFromString(name)
+		var typ, size uint32
+		if syscall.RegQueryValueEx(key, n, nil, &typ, nil, &size) != nil || size == 0 {
+			return nil, 0
+		}
+		buf := make([]byte, size)
+		if syscall.RegQueryValueEx(key, n, nil, &typ, &buf[0], &size) != nil {
+			return nil, 0
+		}
+		return buf[:size], typ
+	}
+	en, _ := read("ProxyEnable")
+	if len(en) < 4 || en[0] == 0 {
+		return http.ProxyFromEnvironment
+	}
+	raw, typ := read("ProxyServer")
+	if typ != syscall.REG_SZ || len(raw) < 2 {
+		return http.ProxyFromEnvironment
+	}
+	u16 := unsafe.Slice((*uint16)(unsafe.Pointer(&raw[0])), len(raw)/2)
+	server := syscall.UTF16ToString(u16)
+	// "host:port" 또는 "http=host:port;https=host:port"
+	pick := server
+	for _, part := range strings.Split(server, ";") {
+		if kv := strings.SplitN(part, "=", 2); len(kv) == 2 && strings.EqualFold(kv[0], "https") {
+			pick = kv[1]
+		}
+	}
+	if strings.Contains(pick, "=") {
+		for _, part := range strings.Split(server, ";") {
+			if kv := strings.SplitN(part, "=", 2); len(kv) == 2 && strings.EqualFold(kv[0], "http") {
+				pick = kv[1]
+			}
+		}
+	}
+	if !strings.Contains(pick, "://") {
+		pick = "http://" + pick
+	}
+	pu, err := url.Parse(pick)
+	if err != nil || pu.Host == "" {
+		return http.ProxyFromEnvironment
+	}
+	return func(*http.Request) (*url.URL, error) { return pu, nil }
+}
+
 func main() {
+	// 시험용 설정은 Windows판에서 쓰지 않는다 (다른 서버에서 받게 바뀌지 않도록)
+	os.Unsetenv("TONIC_SITE")
+	os.Unsetenv("TONIC_FORCE")
+	proxy = systemProxy()
+	// 두 번 눌러도 하나만 돈다 (같은 폴더를 동시에 바꾸지 않게)
+	name, _ := syscall.UTF16PtrFromString(`Local\TonicstreamSetup`)
+	if h, _, e := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(name))); h == 0 || e == syscall.ERROR_ALREADY_EXISTS {
+		msgBox("Tonicstream 설치 프로그램이 이미 실행 중입니다.\n\n잠시 기다리면 결과 창이 뜹니다.", mbIconInfo)
+		return
+	}
 	home := filepath.Join(local, "Tonicstream")
-	userData := []string{join(local, `Microsoft\Edge\User Data`), join(local, `Google\Chrome\User Data`)}
+	var userData []string
+	for _, d := range []string{`Microsoft\Edge\User Data`, `Microsoft\Edge Beta\User Data`, `Microsoft\Edge Dev\User Data`, `Microsoft\Edge SxS\User Data`,
+		`Google\Chrome\User Data`, `Google\Chrome Beta\User Data`, `Google\Chrome Dev\User Data`, `Google\Chrome SxS\User Data`} {
+		userData = append(userData, join(local, d))
+	}
 	res, err := run(userData, filepath.Join(home, "extension"))
 	if err != nil {
 		msgBox("설치하지 못했습니다.\n\n"+err.Error()+"\n\n잠시 뒤 다시 실행해 보세요. 계속 안 되면 담당자에게 이 화면을 보내 주세요.", mbIconErr)
@@ -190,7 +260,7 @@ func main() {
 	}
 	where := "브라우저 주소창에 edge://extensions (Chrome은 chrome://extensions)를 입력하고"
 	if len(opened) > 0 {
-		where = "방금 열린 " + strings.Join(opened, "·") + " 확장 화면에서"
+		where = strings.Join(opened, "·") + " 확장 화면에서 (안 보이면 주소창에 edge://extensions, Chrome은 chrome://extensions)"
 	}
 	paste := "폴더 선택 창 위쪽 주소칸에 Ctrl+V(경로를 복사해 두었습니다) → Enter → [폴더 선택]"
 	if !copied {

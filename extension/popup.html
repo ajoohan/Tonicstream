@@ -10,6 +10,7 @@
     <h1>영상 저장</h1>
     <span class="hbtns"><button id="news" title="회사 공지 보기" hidden>공지<i id="news-dot" hidden></i></button><button id="library" title="저장한 영상 기록 보기">보관함</button><button id="refresh" title="새로고침">↻</button></span>
   </header>
+  <button id="dlbar" type="button" hidden title="내려받기 목록으로"><i></i><span id="dlbar-text"></span></button>
 
   <section id="newsbox" hidden>
     <h2>공지</h2>
@@ -23,7 +24,8 @@
   </div>
 
   <section id="dlsec" hidden>
-    <h2>스트리밍 다운로드 목록 <small>다른 페이지로 옮기거나 이 창을 닫아도 계속 받습니다</small></h2>
+    <h2>내려받기 목록 <small>다른 페이지로 옮기거나 이 창을 닫아도 계속 받습니다</small></h2>
+    <div id="files-dl"></div>
     <div id="jobs"></div>
     <div class="row"><button id="jobs-clear" hidden>끝난 항목 지우기</button></div>
   </section>

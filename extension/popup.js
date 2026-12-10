@@ -227,7 +227,7 @@ function streamCard(stream, jobs) {
 // 모든 탭에서 더한 다운로드가 한곳에 모인다. 한 번에 하나씩 받고, 끝나면 다음 것을 자동으로 받는다.
 let jobsTimer = null;
 function jobRow(j, order) {
-  const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
+  const pct = j.total ? Math.floor(j.done / j.total * 100) : 0;
   let line = '', barPct = 0;
   const why = !j.afterLive ? '' : j.waitReason === 'memory' ? ' · 이 PC에서는 한 번에 하나씩 받아, 앞 다운로드가 끝나면 받습니다'
     : ' · 같은 영상 서버를 쓰는 다른 다운로드가 끝나면 받습니다';
@@ -259,10 +259,45 @@ function jobRow(j, order) {
     ...(isActive(j) || j.state === 'done' ? [bar] : []),
     el('div', { className: 'meta', textContent: line }), ...(acts.childElementCount ? [acts] : []));
 }
+// 이 확장이 저장 중인 파일 (원본 다운로드, 녹화본·스트리밍 결과 저장 등)
+async function fileDownloads() {
+  const list = await chrome.downloads.search({ state: 'in_progress' }).catch(() => []);
+  return list.filter(d => d.byExtensionId === chrome.runtime.id && (!d.incognito || tab?.incognito));
+}
+function fileRow(d) {
+  const name = (d.filename || '').split(/[\\/]/).pop() || '파일';
+  const pct = d.totalBytes > 0 ? Math.floor(d.bytesReceived / d.totalBytes * 100) : 0;
+  const line = d.paused ? '일시정지됨' : d.totalBytes > 0 ? `저장 중 ${pct}% · ${fmtSize(d.bytesReceived)} / ${fmtSize(d.totalBytes)}` : `저장 중 · ${fmtSize(d.bytesReceived)}`;
+  const bar = el('div', { className: 'bar' }, el('i', { style: `width:${pct}%` }));
+  if (!(d.totalBytes > 0)) bar.classList.add('busy');
+  return el('div', { className: 'card job file running' }, el('div', { className: 'jt', textContent: name, title: d.filename || '' }), bar, el('div', { className: 'meta', textContent: line }));
+}
+// 맨 위 "내려받는 중" 막대: 받는 중·대기 중인 스트리밍과 저장 중인 파일을 한 줄로
+function renderDlbar(jobs, files) {
+  const active = jobs.filter(isActive), running = active.find(j => j.state === 'running');
+  const parts = [];
+  if (running) {
+    const pct = running.total ? Math.floor(running.done / running.total * 100) : 0;
+    parts.push(`${running.title || '스트리밍 영상'} ${running.live ? `생방송 ${fmtTime(running.seconds)}` : running.total ? `${pct}%` : '준비 중'}`);
+  }
+  const waiting = active.length - (running ? 1 : 0);
+  if (waiting) parts.push(`대기 ${waiting}개`);
+  if (files.length) parts.push(`파일 ${files.length}개 저장 중`);
+  $('#dlbar').hidden = !parts.length;
+  if (!parts.length) return;
+  $('#dlbar-text').textContent = `내려받는 중 · ${parts.join(' · ')}`;
+  const p = running?.total ? running.done / running.total : files[0]?.totalBytes > 0 ? files[0].bytesReceived / files[0].totalBytes : 0;
+  $('#dlbar').style.setProperty('--p', `${Math.floor(p * 100)}%`);
+}
 async function renderJobs(jobs) {
-  if (!jobs) jobs = (await chrome.runtime.sendMessage({ type: 'get-stream', tabId: tab?.id ?? -1, incognito: !!tab?.incognito }).catch(() => null))?.jobs || [];
+  const [js, files] = await Promise.all([
+    jobs || chrome.runtime.sendMessage({ type: 'get-stream', tabId: tab?.id ?? -1, incognito: !!tab?.incognito }).then(r => r?.jobs || [], () => []),
+    fileDownloads()]);
+  jobs = js;
+  renderDlbar(jobs, files);
+  $('#files-dl').replaceChildren(...files.map(fileRow));
   const box = $('#jobs');
-  $('#dlsec').hidden = !jobs.length;
+  $('#dlsec').hidden = !jobs.length && !files.length;
   let order = 0;
   // 받는 중·대기 중인 것을 받는 순서대로 위에, 끝난 것은 최근 것부터 아래에
   const active = jobs.filter(isActive);
@@ -270,7 +305,7 @@ async function renderJobs(jobs) {
   box.replaceChildren(...ordered.map(j => jobRow(j, isActive(j) ? ++order : 0)));
   $('#jobs-clear').hidden = !jobs.some(j => !isActive(j));
   clearTimeout(jobsTimer);
-  if (active.length) jobsTimer = setTimeout(() => (pressing ? null : renderJobs()), 800);
+  if (active.length || files.length) jobsTimer = setTimeout(() => (pressing ? null : renderJobs()), 800);
   return jobs;
 }
 // 다른 창·탭에서 다운로드를 더하거나 끝나면 바로 다시 그린다 (진행률은 위의 타이머가 맡는다)
@@ -607,6 +642,10 @@ async function checkUpdate() {
     $('#pagecap').disabled = false;
   };
   $('#direct-go').onclick = directDownload;
+  $('#dlbar').onclick = () => $('#dlsec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 파일 저장이 시작·끝나면 목록과 맨 위 막대를 맞춘다
+  chrome.downloads.onCreated.addListener(() => { if (!pressing) renderJobs(); });
+  chrome.downloads.onChanged.addListener(d => { if (d.state && !pressing) renderJobs(); });
   $('#diag').onclick = copyDiag;
   $('#jobs-clear').onclick = async () => { await chrome.runtime.sendMessage({ type: 'hls-clear' }); renderJobs(); };
   $('#direct-url').onkeydown = e => { if (e.key === 'Enter') directDownload(); };

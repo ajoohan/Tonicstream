@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -34,16 +35,19 @@ func site() string {
 	return defaultSite
 }
 
-var client = &http.Client{Timeout: 3 * time.Minute}
+// proxy: Windows에서는 시스템 프록시 설정을 읽어 넣는다 (main_windows.go). 그 밖에서는 환경 변수.
+var proxy = http.ProxyFromEnvironment
 
-func get(url string) ([]byte, error) {
-	resp, err := client.Get(url)
+var client = &http.Client{Timeout: 3 * time.Minute, Transport: &http.Transport{Proxy: func(r *http.Request) (*url.URL, error) { return proxy(r) }}}
+
+func get(u string) ([]byte, error) {
+	resp, err := client.Get(u)
 	if err != nil {
 		return nil, fmt.Errorf("인터넷 연결을 확인해 주세요 (%v)", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("서버 응답 %d: %s", resp.StatusCode, url)
+		return nil, fmt.Errorf("서버 응답 %d: %s", resp.StatusCode, u)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 200<<20))
 }
