@@ -152,8 +152,9 @@ async function updateBadge(tabId) {
   // 녹화가 끝나면 색을 되돌리고, 표시할 것이 없으면 탭별 글자를 비워(null) 전체 배지(화면 녹화 REC)를 따르게 한다
   try {
     // 표시할 것이 없는 탭은 전체 배지(공지 N 등)가 보이므로 색도 전체 배지에 맞춘다 (탭별 색은 지우는 방법이 없음)
-    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
-    chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : n ? String(n) : null }).catch(() => {});
+    // 순서: 녹화 중(REC) > 내려받는 중(37% 또는 ↓, 모든 탭에 보임) > 이 탭에서 찾은 파일 개수 > 전체 배지(공지 N)
+    chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : dlBadge ? DL_COLOR : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
+    chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : dlBadge || (n ? String(n) : null) }).catch(() => {});
   } catch { chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); }
 }
 
@@ -207,15 +208,48 @@ function checkNews(force = false) {
     await chrome.storage.local.set(set);
   })().catch(e => console.warn('공지 확인 실패', e)).finally(() => { newsChecking = null; }));
 }
-// 전체 배지: 화면 녹화 중이면 REC, 아니면 안 읽은 공지가 있을 때 N
+// ── 내려받는 중 표시 ──
+// 스트리밍 다운로드(진행률을 알면 "37%", 생방송·준비 중이면 "↓")나 이 확장이 저장 중인 파일이 있으면 아이콘에 초록색으로 띄운다.
+const DL_COLOR = '#2f9e64';
+let dlBadge = '';
+async function downloadBadgeText() {
+  const [{ hlsJobs = [] }, files] = await Promise.all([chrome.storage.session.get('hlsJobs'),
+    chrome.downloads.search({ state: 'in_progress' }).catch(() => [])]);
+  const running = hlsJobs.find(j => j.state === 'running' && !j.live && j.total > 0);
+  if (running) return `${Math.min(99, Math.floor(running.done / running.total * 100))}%`;
+  const busy = hlsJobs.some(j => j.state === 'running' || j.state === 'queued') || files.some(f => f.byExtensionId === chrome.runtime.id);
+  return busy ? '↓' : '';
+}
+let dlBadgeTimer = null;
+function refreshDownloadBadge() {
+  if (dlBadgeTimer) return;
+  // 진행률 소식은 자주 오므로 0.7초에 한 번만 다시 칠한다
+  dlBadgeTimer = setTimeout(async () => {
+    dlBadgeTimer = null;
+    const text = await downloadBadgeText().catch(() => '');
+    if (text === dlBadge) return;
+    const was = dlBadge;
+    dlBadge = text;
+    applyGlobalBadge();
+    // 탭별 글자(파일 개수 등)를 띄운 탭은 탭별로 다시 칠한다. 시작·끝날 때는 모든 탭.
+    const tabs = !was || !text ? (await chrome.tabs.query({})).map(t => t.id) : Object.keys(await load()).map(Number);
+    for (const id of tabs) updateBadge(id);
+  }, 700);
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === 'session' && changes.hlsJobs) refreshDownloadBadge(); });
+chrome.downloads.onCreated.addListener(refreshDownloadBadge);
+chrome.downloads.onChanged.addListener(d => { if (d.state) refreshDownloadBadge(); });
+refreshDownloadBadge();
+
+// 전체 배지: 화면 녹화 중이면 REC, 내려받는 중이면 진행률, 아니면 안 읽은 공지가 있을 때 N
 let newsBadgeQueue = Promise.resolve();
 function applyGlobalBadge() {
   newsBadgeQueue = newsBadgeQueue.then(async () => {
     const { screenRec } = await chrome.storage.session.get('screenRec');
     const { count } = await newsUnread();
-    const color = screenRec ? '#e5484d' : count ? NEWS_COLOR : '#5f6368';
+    const color = screenRec ? '#e5484d' : dlBadge ? DL_COLOR : count ? NEWS_COLOR : '#5f6368';
     await chrome.action.setBadgeBackgroundColor({ color });
-    await chrome.action.setBadgeText({ text: screenRec ? 'REC' : count ? 'N' : '' });
+    await chrome.action.setBadgeText({ text: screenRec ? 'REC' : dlBadge || (count ? 'N' : '') });
     await badgeColorReady;
     if (color !== globalBadgeColor) {
       globalBadgeColor = color;

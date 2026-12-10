@@ -76,3 +76,14 @@ details.direct .row input { flex: 1; min-width: 0; }
 .notice .nt { font-weight: 700; font-size: 14.5px; margin: 2px 0 4px; }
 .notice .nb { white-space: pre-wrap; font-size: 13.5px; }
 .notice .new { color: #2f6fde; font-weight: 700; margin-right: 6px; }
+
+/* 내려받는 중 표시 (맨 위 막대) */
+#dlbar { display: flex; align-items: center; gap: 8px; width: 100%; margin: 8px 0 2px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid rgba(47,158,100,.45); background: rgba(47,158,100,.12); color: var(--fg); font-weight: 600; font-size: 13.5px; text-align: left; position: relative; overflow: hidden; }
+#dlbar[hidden] { display: none; }
+#dlbar i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #2f9e64; animation: dlpulse 1.2s ease-in-out infinite; }
+#dlbar::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--p, 0%); background: #2f9e64; transition: width .4s; }
+@keyframes dlpulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { #dlbar i { animation: none; } }
+#files-dl .card + .card, #files-dl + #jobs .card:first-child { margin-top: 8px; }
+.job.file .bar i { background: #2f9e64; }
