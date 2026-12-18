@@ -87,3 +87,10 @@ details.direct .row input { flex: 1; min-width: 0; }
 @media (prefers-reduced-motion: reduce) { #dlbar i { animation: none; } }
 #files-dl .card + .card, #files-dl + #jobs .card:first-child { margin-top: 8px; }
 .job.file .bar i { background: #2f9e64; }
+
+/* 스트리밍 카드 안의 받기 진행 목록 */
+.card-jobs:empty { display: none; }
+.card-jobs { margin-top: 8px; display: grid; gap: 6px; }
+.card-jobs .card { margin: 0; background: var(--bg); padding: 8px 10px; }
+.card-jobs .card + .card { margin-top: 0; }
+#card-get[hidden] { display: none; }
