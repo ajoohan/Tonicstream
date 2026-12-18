@@ -1271,6 +1271,8 @@ async function hlsEnqueue(msg) {
     variantLabel: typeof msg.variantLabel === 'string' ? msg.variantLabel.slice(0, 40) : '', liveHint: !!msg.live,
     direct: !!msg.urls?.length, done: 0, total: 0, bytes: 0, seconds: 0, live: false, quality: '',
   };
+  // 팝업에 보여 줄 저장 파일 이름 (설정한 이름 규칙·폴더 적용). 끝나면 실제 저장한 이름으로 바꾼다.
+  job.fileName = await buildName(job.title, msg.pageUrl, 'mp4').catch(() => '');
   let position = 0;
   await jobsEdit(list0 => {
     // 끝난 항목이 너무 많으면 오래된 것부터 목록에서 뺀다 (파일은 그대로)
@@ -1368,7 +1370,7 @@ async function hlsDone(res) {
         offscreenBlobs.set(id, res.url); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 데이터(디스크의 임시 파일 포함)를 놓아 준다
         logSave({ kind: res.live ? '생방송 받기' : '스트리밍 다운로드', title: j.title, pageUrl: j.pageUrl, filename, downloadId: id, thumb: '', incognito: j.incognito });
         next = { ...j, state: 'done', size: res.size, seconds: res.seconds, quality: res.quality, partial: !!res.partial, live: !!res.live,
-          note: typeof res.note === 'string' ? res.note : '', downloadId: id, endedAt: Date.now() };
+          note: typeof res.note === 'string' ? res.note : '', downloadId: id, fileName: filename, endedAt: Date.now() };
       } catch (e) { next = failed(j, e.message); }
     }
     return list.map(x => (x === j ? next : x));
