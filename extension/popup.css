@@ -93,4 +93,3 @@ details.direct .row input { flex: 1; min-width: 0; }
 .card-jobs { margin-top: 8px; display: grid; gap: 6px; }
 .card-jobs .card { margin: 0; background: var(--bg); padding: 8px 10px; }
 .card-jobs .card + .card { margin-top: 0; }
-#card-get[hidden] { display: none; }

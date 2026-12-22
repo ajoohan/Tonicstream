@@ -189,6 +189,15 @@ const speedOf = job => { const sec = (Date.now() - job.startedAt) / 1000; return
 const fmtLeft = s => (s >= 3600 ? `${Math.floor(s / 3600)}시간 ${Math.round(s % 3600 / 60)}분` : s >= 60 ? `${Math.round(s / 60)}분` : `${Math.max(1, Math.round(s))}초`);
 const isActive = j => j.state === 'queued' || j.state === 'running';
 
+// 받기 버튼 이름: 다른 것을 받는 중이면 "목록에 추가". 받는 중인 것이 생방송뿐이면 이 영상은 바로 함께 받는다.
+function labelGet(btn, jobs) {
+  const live = !!btn.dataset.live;
+  const busy = live ? jobs.some(isActive) : jobs.some(j => isActive(j) && !(j.live || j.liveHint));
+  const text = busy ? '다운로드 목록에 추가' : live ? '생방송 받기 시작' : '스트리밍 영상 받기';
+  if (btn.textContent !== text) btn.textContent = text;
+  btn.classList.toggle('primary', !busy);
+}
+
 // 이 페이지의 스트리밍 영상 카드: 화질·소리를 고르고 다운로드 목록에 더한다.
 // 다른 영상을 받는 중이어도 목록에 더해 두면 차례로 받는다.
 function streamCard(stream, jobs) {
@@ -209,9 +218,7 @@ function streamCard(stream, jobs) {
     if (p.variants.length > 1) parts.push(sel(p.variants, 'variant', '화질'));
     if (p.audios.length > 1) parts.push(sel(p.audios, 'audio', '소리'));
   } else info = p ? p.error : '화질을 확인하는 중…';
-  // 받는 중인 것이 생방송뿐이면 이 영상은 바로 함께 받는다
-  const busy = p?.live ? jobs.some(isActive) : jobs.some(j => isActive(j) && !(j.live || j.liveHint));
-  row.append(el('button', { id: 'card-get', className: 'primary', textContent: busy ? '다운로드 목록에 추가' : p?.live ? '생방송 받기 시작' : '스트리밍 영상 받기', onclick: async e => {
+  const get = el('button', { id: 'card-get', onclick: async e => {
     e.target.disabled = true; // 연달아 눌러도 한 번만
     // 한 탭에서 영상을 여러 개 봤으면 조각 목록도 여러 개다. 지금 보는 영상의 길이를 알려 주어 맞는 것을 고르게 한다.
     const label = p?.variants?.find(v => v.id === pick.variant)?.label || '';
@@ -221,10 +228,15 @@ function streamCard(stream, jobs) {
     say(res?.ok ? '' : res?.error || '시작하지 못했습니다.');
     setTimeout(() => { e.target.disabled = false; }, 1500);
     renderJobs();
-  } }));
+  } });
+  get.dataset.live = p?.live ? '1' : '';
+  labelGet(get, jobs);
+  row.append(get);
   return el('div', { className: 'card stream' }, el('div', { className: 'meta', textContent: head + (info ? ` · ${info}` : '') }),
     ...(parts.length ? [el('div', { className: 'row pick' }, ...parts)] : []), row,
-    el('div', { id: 'card-jobs', className: 'card-jobs' }));
+    el('div', { id: 'card-jobs', className: 'card-jobs' }),
+    el('div', { className: 'row', id: 'card-clear', hidden: true }, el('button', { textContent: '끝난 항목 지우기',
+      onclick: async () => { await chrome.runtime.sendMessage({ type: 'hls-clear', pageUrl: tab.url }); renderJobs(); } })));
 }
 
 // ── 스트리밍 다운로드 목록 ──
@@ -266,7 +278,11 @@ function jobRow(j, order) {
 }
 // 이 확장이 저장 중인 파일 (원본 다운로드, 녹화본·스트리밍 결과 저장 등)
 async function fileDownloads() {
-  const list = await chrome.downloads.search({ startedAfter: new Date(Date.now() - 30 * 60_000).toISOString(), orderBy: ['-startTime'] }).catch(() => []);
+  // 저장 중인 것은 언제 시작했든 모두, 끝난 것은 최근 30분 안에 시작한 것만
+  const [recent, saving] = await Promise.all([
+    chrome.downloads.search({ startedAfter: new Date(Date.now() - 30 * 60_000).toISOString(), orderBy: ['-startTime'] }).catch(() => []),
+    chrome.downloads.search({ state: 'in_progress', orderBy: ['-startTime'] }).catch(() => [])]);
+  const list = [...recent, ...saving.filter(d => !recent.some(r => r.id === d.id))];
   return list.filter(d => d.byExtensionId === chrome.runtime.id && (!d.incognito || tab?.incognito));
 }
 function fileRow(d) {
@@ -281,6 +297,10 @@ function fileRow(d) {
   return el('div', { className: `card job file ${done ? 'done' : failed ? 'error' : 'running'}` }, el('div', { className: 'jt', textContent: name, title: d.filename || '' }),
     ...(failed ? [] : [bar]), el('div', { className: 'meta', textContent: line }), ...acts);
 }
+// 저장하기 전에 숨겨진 페이지가 먼저 받고 있는 영상 (틱톡)
+const fetchRow = f => el('div', { className: 'card job file running' }, el('div', { className: 'jt', textContent: baseName(f.fileName) || '영상', title: f.fileName || '' }),
+  el('div', { className: 'bar busy' }, el('i')), el('div', { className: 'meta', textContent: '받는 중…' }));
+const startedFrom = new Map(); // 이 창에서 시작한 다운로드 번호 → 영상 주소 (저장 주소가 원래 주소와 다를 수 있다)
 // 맨 위 "내려받는 중" 막대: 받는 중·대기 중인 스트리밍과 저장 중인 파일을 한 줄로
 function renderDlbar(jobs, files) {
   const active = jobs.filter(isActive), running = active.find(j => j.state === 'running');
@@ -298,23 +318,27 @@ function renderDlbar(jobs, files) {
   const p = running?.total ? running.done / running.total : files[0]?.totalBytes > 0 ? files[0].bytesReceived / files[0].totalBytes : 0;
   $('#dlbar').style.setProperty('--p', `${Math.floor(p * 100)}%`);
 }
-async function renderJobs(jobs) {
-  let [js, files] = await Promise.all([
-    jobs || chrome.runtime.sendMessage({ type: 'get-stream', tabId: tab?.id ?? -1, incognito: !!tab?.incognito }).then(r => r?.jobs || [], () => []),
+async function renderJobs(stream) {
+  let [st, files] = await Promise.all([
+    stream || chrome.runtime.sendMessage({ type: 'get-stream', tabId: tab?.id ?? -1, incognito: !!tab?.incognito }).catch(() => null),
     fileDownloads()]);
-  jobs = js;
+  const jobs = st?.jobs || [], fetching = st?.fetching || [];
   const allFiles = files;
   // 이 페이지의 원본 파일 카드에서 받은 것은 그 카드 안에 (저장 중·저장했음), 나머지 저장 중인 파일은 아래 목록에
   const shown = new Set();
   for (const box of document.querySelectorAll('.file-jobs')) {
-    const mineF = files.filter(d => d.url === box.dataset.url || d.finalUrl === box.dataset.url);
+    const url = box.dataset.url;
+    const mineF = files.filter(d => d.url === url || d.finalUrl === url || startedFrom.get(d.id) === url);
+    const mineW = fetching.filter(f => f.url === url);
     mineF.forEach(d => shown.add(d.id));
-    box.replaceChildren(...mineF.map(fileRow));
+    mineW.forEach(f => shown.add(f));
+    box.replaceChildren(...mineW.map(fetchRow), ...mineF.map(fileRow));
   }
   const saving = files.filter(d => d.state === 'in_progress');
-  renderDlbar(jobs, saving);
+  renderDlbar(jobs, [...saving, ...fetching]);
   files = saving.filter(d => !shown.has(d.id));
-  $('#files-dl').replaceChildren(...files.map(fileRow));
+  const waiting = fetching.filter(f => !shown.has(f));
+  $('#files-dl').replaceChildren(...waiting.map(fetchRow), ...files.map(fileRow));
   // 받는 중·대기 중인 것을 받는 순서대로 위에, 끝난 것은 최근 것부터 아래에. 대기 순서는 전체 기준.
   const active = jobs.filter(isActive);
   const ordered = [...active, ...jobs.filter(j => !isActive(j)).reverse()];
@@ -326,16 +350,15 @@ async function renderJobs(jobs) {
   const mine = cardBox ? ordered.filter(j => j.pageUrl === tab?.url) : [];
   if (cardBox) {
     cardBox.replaceChildren(...mine.map(j => jobRow(j, order.get(j.id) || 0)));
-    // 이 페이지 것을 받는 중이면 받기 버튼은 감추고, 끝나면 다시 보인다
-    const get = document.querySelector('#card-get');
-    if (get) get.hidden = mine.some(isActive);
+    labelGet($('#card-get'), jobs);
+    $('#card-clear').hidden = !mine.some(j => !isActive(j));
   }
   const others = ordered.filter(j => !mine.includes(j));
   $('#jobs').replaceChildren(...others.map(j => jobRow(j, order.get(j.id) || 0)));
-  $('#dlsec').hidden = !others.length && !files.length;
-  $('#jobs-clear').hidden = !jobs.some(j => !isActive(j));
+  $('#dlsec').hidden = !others.length && !files.length && !waiting.length;
+  $('#jobs-clear').hidden = !others.some(j => !isActive(j));
   clearTimeout(jobsTimer);
-  if (active.length || saving.length) jobsTimer = setTimeout(() => (pressing ? null : renderJobs()), 800);
+  if (active.length || saving.length || fetching.length) jobsTimer = setTimeout(() => (pressing ? null : renderJobs()), 800);
   return jobs;
 }
 // 다른 창·탭에서 다운로드를 더하거나 끝나면 바로 다시 그린다 (진행률은 위의 타이머가 맡는다)
@@ -418,7 +441,7 @@ async function renderFiles(files, stream) {
   }
   if (stream?.lists?.length) cards.unshift(streamCard(stream, stream.jobs || []));
   $('#files').replaceChildren(...(cards.length ? cards : [el('p', { className: 'empty', textContent: none })]));
-  renderJobs(stream?.jobs || []);
+  renderJobs(stream || {});
 }
 
 async function download(url, type = '', v = null, suffix = '') {
@@ -429,9 +452,12 @@ async function download(url, type = '', v = null, suffix = '') {
   try { fromUrl = new URL(url).pathname.match(/\.(mp4|m4v|webm|mov|ogv|mkv)$/i)?.[1].toLowerCase() || ''; } catch {}
   const fromType = { 'video/webm': 'webm', 'video/quicktime': 'mov', 'video/mp4': 'mp4', 'video/x-m4v': 'm4v', 'video/ogg': 'ogv', 'video/x-matroska': 'mkv' }[type.split(';')[0]] || '';
   const ext = fromUrl || fromType || 'mp4';
+  setTimeout(renderJobs, 400); // 틱톡처럼 다 받은 뒤에야 답이 오는 영상도 받는 동안 표시가 나오게
   const res = await chrome.runtime.sendMessage({ type: 'download', url, title: tab.title, pageUrl: tab.url, ext, thumb, incognito: tab.incognito, suffix });
-  // 진행 상황은 파일 카드 안에 바로 나타난다. 실패했을 때만 글로 알린다.
-  say(res?.ok ? '' : `다운로드 실패: ${res?.error || ''} → "탭 녹화"를 이용해 보세요.`);
+  if (res?.ok && res.id != null) startedFrom.set(res.id, url);
+  // 진행 상황은 파일 카드 안에 바로 나타난다. 보여 줄 카드가 없는 영상이면 글로 알린다.
+  const hasCard = [...document.querySelectorAll('.file-jobs')].some(b => b.dataset.url === url);
+  say(res?.ok ? (hasCard ? '' : '다운로드를 시작했습니다. 다운로드 폴더에 저장됩니다.') : `다운로드 실패: ${res?.error || ''} → "탭 녹화"를 이용해 보세요.`);
   if (res?.ok) renderJobs();
   return !!res?.ok;
 }
@@ -674,7 +700,8 @@ async function checkUpdate() {
     $('#pagecap').disabled = false;
   };
   $('#direct-go').onclick = directDownload;
-  $('#dlbar').onclick = () => $('#dlsec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  // 지금 페이지 것은 "바로 다운로드" 카드 안에 있으므로, 받는 중인 줄이 실제로 있는 곳으로 간다
+  $('#dlbar').onclick = () => (document.querySelector('.job.running, .job.queued') || $('#dlsec')).scrollIntoView({ behavior: 'smooth', block: 'center' });
   // 파일 저장이 시작·끝나면 목록과 맨 위 막대를 맞춘다
   chrome.downloads.onCreated.addListener(() => { if (!pressing) renderJobs(); });
   chrome.downloads.onChanged.addListener(d => { if (d.state && !pressing) renderJobs(); });
