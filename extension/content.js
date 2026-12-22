@@ -297,7 +297,7 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
   // 페이지를 떠나면 녹화도 끝나므로 툴바 아이콘 상태를 되돌린다
   addEventListener('pagehide', () => { if (recs.size) tell({ type: 'videorec-state', recording: false }); });
   // 녹화 중에 페이지를 닫거나 이동하면 녹화본이 사라진다. 브라우저의 "나가시겠습니까?" 확인을 띄운다.
-  addEventListener('beforeunload', e => { if (recs.size && alive()) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if ((recs.size && alive()) || unsavedRecs.size) { e.preventDefault(); e.returnValue = ''; } });
 
   // 저장 설정(화질, 저장 버튼 표시)을 읽어 두고 바뀌면 따라간다. 값의 뜻은 naming.js 참고.
   const BITS = { high: 8_000_000, medium: 4_000_000, small: 1_500_000 };
@@ -440,18 +440,7 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
       const type = recorder.mimeType || mimeType || 'video/webm';
       const ext = audioOnly ? (type.includes('mp4') ? 'm4a' : 'weba') : type.includes('mp4') ? 'mp4' : 'webm';
       const url = URL.createObjectURL(new Blob(chunks, { type }));
-      const filename = `${safeName(title || document.title)}.${ext}`; // 예비 저장용 이름
-      // 자동 종료(영상 끝·한 바퀴 재생)는 클릭 없이 저장되므로, 다른 도메인·샌드박스 프레임에서도
-      // 막히지 않는 브라우저 다운로드 기능으로 저장한다. 실패하면 링크 클릭으로 한 번 더 시도.
-      const res = await tell({ type: 'save-blob', url, title: title || document.title, ext,
-        kind: audioOnly ? '소리 저장' : range ? '구간 녹화' : '영상 녹화', thumb: thumb || thumbOf(v) });
-      if (!res?.ok) {
-        const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-        document.documentElement.appendChild(a);
-        a.click();
-        a.remove();
-      }
-      setTimeout(() => URL.revokeObjectURL(url), 5 * 60_000);
+      await saveRecorded({ url, title: title || document.title, ext, kind: audioOnly ? '소리 저장' : range ? '구간 녹화' : '영상 녹화', thumb: thumb || thumbOf(v) });
     };
 
     recs.set(id, { recorder, startedAt: Date.now(), heldMs: 0, heldAt: 0, why: '' });
@@ -581,6 +570,7 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
       v.currentTime = was.t;
       if (!was.paused) v.play().catch(() => {});
       if (bar) bar.style.display = '';
+      for (const t of document.querySelectorAll('[data-tonicstream-toast]')) t.style.display = ''; // 숨긴 안내(저장하지 못한 녹화 등)를 되돌린다
       sheeting = false;
       tell({ type: 'capture-end' }); // 화면 찍기 허락을 거둔다 (팝업이 먼저 닫혀도)
     }
@@ -688,6 +678,52 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     m.published = String(m.published).trim().slice(0, 40);
     m.hashtags = [...new Set((m.caption.match(/#[\p{L}\p{N}_]+/gu) || []).map(t => t.slice(1)))].slice(0, 20);
     return m;
+  }
+
+  // ── 녹화본 저장 ──
+  // 큰 파일은 쓰는 도중에 실패할 수 있다(공간 부족 등). 배경이 결과를 알려 줄 때까지 내용을 갖고 있다가, 실패하면 다시 저장하게 한다.
+  const waitingEnd = new Map(); // 임시 주소 → 녹화본 (배경이 저장하는 중)
+  const unsavedRecs = new Map(); // 임시 주소 → 녹화본 (저장하지 못해 갖고 있는 것)
+  async function saveRecorded(r) {
+    waitingEnd.set(r.url, r); // 결과가 답보다 먼저 올 수 있으므로 먼저 적어 둔다
+    // 자동 종료(영상 끝·한 바퀴 재생)는 클릭 없이 저장되므로, 다른 도메인·샌드박스 프레임에서도
+    // 막히지 않는 브라우저 다운로드 기능으로 저장한다. 실패하면 링크 클릭으로 한 번 더 시도.
+    const res = await tell({ type: 'save-blob', url: r.url, title: r.title, ext: r.ext, kind: r.kind, thumb: r.thumb, tellEnd: true });
+    if (res?.ok) return;
+    waitingEnd.delete(r.url);
+    // 디스크 문제면 링크로 저장해도 똑같이 실패하고 결과도 알 수 없다. 갖고 있다가 다시 저장하게 한다.
+    if (/^FILE_/.test(res?.code || '')) return keepRecorded(r, res.code === 'FILE_NO_SPACE' ? '저장 공간이 부족해 파일로 저장하지 못했습니다.' : `파일로 저장하지 못했습니다. (${res.code})`);
+    const a = Object.assign(document.createElement('a'), { href: r.url, download: `${safeName(r.title)}.${r.ext}` });
+    document.documentElement.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(r.url), 5 * 60_000);
+  }
+  function saveEnded(msg) {
+    const r = waitingEnd.get(msg.url);
+    if (!r) return;
+    waitingEnd.delete(msg.url);
+    if (msg.ok) URL.revokeObjectURL(r.url); else keepRecorded(r, msg.reason);
+  }
+  function keepRecorded(r, reason) {
+    unsavedRecs.set(r.url, r);
+    const host = document.createElement('div');
+    host.dataset.tonicstreamToast = '';
+    host.style.cssText = `all:initial;position:fixed;top:${14 + (unsavedRecs.size - 1) * 96}px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(92vw,560px)`;
+    const root = host.attachShadow({ mode: 'closed' });
+    root.innerHTML = `<style>
+      .b{padding:12px 16px;border-radius:12px;background:rgba(24,24,28,.96);color:#f0f0f4;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.35);
+        font:600 14px/1.45 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
+      .r{display:flex;gap:8px;margin-top:8px}
+      button{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;font-weight:700;background:#e5484d;color:#fff}
+      button.x{background:rgba(255,255,255,.14)}
+    </style><div class="b"><div class="t"></div><div class="r"><button class="s">다시 저장</button><button class="x">버리기</button></div></div>`;
+    root.querySelector('.t').textContent = `${reason || '파일로 저장하지 못했습니다.'} 녹화한 내용은 아직 남아 있습니다. 이 페이지를 닫으면 사라집니다.`;
+    const done = () => { unsavedRecs.delete(r.url); host.remove(); };
+    root.querySelector('.s').onclick = () => { done(); saveRecorded(r); };
+    const x = root.querySelector('.x');
+    x.onclick = () => { if (x.dataset.sure) { done(); URL.revokeObjectURL(r.url); } else { x.dataset.sure = '1'; x.textContent = '정말 버리기'; } };
+    (document.body || document.documentElement).appendChild(host);
   }
 
   function stopRecording(id) {
@@ -845,6 +881,7 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
       snapshot(msg.id, msg.title).then(sendResponse, e => sendResponse({ ok: false, error: e.message }));
       return true;
     }
+    if (msg.type === 'save-ended') { saveEnded(msg); return; }
     if (msg.type === 'stop') { stopRecording(msg.id); sendResponse({ ok: true }); }
     if (msg.type === 'stop-all') { const n = recs.size; for (const id of [...recs.keys()]) stopRecording(id); sendResponse({ ok: true, stopped: n }); }
   });

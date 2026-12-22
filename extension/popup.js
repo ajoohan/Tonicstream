@@ -318,6 +318,22 @@ function renderDlbar(jobs, files) {
   const p = running?.total ? running.done / running.total : files[0]?.totalBytes > 0 ? files[0].bytesReceived / files[0].totalBytes : 0;
   $('#dlbar').style.setProperty('--p', `${Math.floor(p * 100)}%`);
 }
+// 저장하지 못한 녹화 (공간 부족 등). 배경이 내용을 버리지 않고 두었으므로 다시 저장할 수 있다.
+function unsavedRow(u) {
+  const act = async (type, e) => {
+    e.target.disabled = true;
+    const res = await chrome.runtime.sendMessage({ type, id: u.id }).catch(() => null);
+    if (!res?.ok) { say(res?.error || '저장하지 못했습니다.'); e.target.disabled = false; }
+    renderJobs();
+  };
+  const drop = el('button', { textContent: '버리기', onclick: e => {
+    if (drop.dataset.sure) return act('unsaved-drop', e);
+    drop.dataset.sure = '1'; drop.textContent = '정말 버리기';
+  } });
+  return el('div', { className: 'card job error', id: `unsaved-${u.id}` }, el('div', { className: 'jt', textContent: baseName(u.filename) || u.title || u.kind, title: u.filename || '' }),
+    el('div', { className: 'meta', textContent: `${u.kind} · ${u.reason} 내용은 아직 남아 있습니다.` }),
+    el('div', { className: 'row' }, el('button', { className: 'primary', textContent: '다시 저장', onclick: e => act('unsaved-save', e) }), drop));
+}
 async function renderJobs(stream) {
   let [st, files] = await Promise.all([
     stream || chrome.runtime.sendMessage({ type: 'get-stream', tabId: tab?.id ?? -1, incognito: !!tab?.incognito }).catch(() => null),
@@ -355,7 +371,10 @@ async function renderJobs(stream) {
   }
   const others = ordered.filter(j => !mine.includes(j));
   $('#jobs').replaceChildren(...others.map(j => jobRow(j, order.get(j.id) || 0)));
-  $('#dlsec').hidden = !others.length && !files.length && !waiting.length;
+  // 이미 그려 둔 카드는 그대로 둔다 ("정말 버리기"를 누르려는 사이 단추가 처음으로 돌아가지 않게)
+  const unsaved = st?.unsaved || [];
+  $('#unsaved').replaceChildren(...unsaved.map(u => document.getElementById(`unsaved-${u.id}`) || unsavedRow(u)));
+  $('#dlsec').hidden = !others.length && !files.length && !waiting.length && !unsaved.length;
   $('#jobs-clear').hidden = !others.some(j => !isActive(j));
   clearTimeout(jobsTimer);
   if (active.length || saving.length || fetching.length) jobsTimer = setTimeout(() => (pressing ? null : renderJobs()), 800);
@@ -364,6 +383,7 @@ async function renderJobs(stream) {
 // 다른 창·탭에서 다운로드를 더하거나 끝나면 바로 다시 그린다 (진행률은 위의 타이머가 맡는다)
 let jobsSeen = '';
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'session' && changes.unsavedRecs && !pressing) renderJobs();
   if (area !== 'session' || !changes.hlsJobs) return;
   const sig = (changes.hlsJobs.newValue || []).map(j => `${j.id}:${j.state}`).join(',');
   if (sig !== jobsSeen) {
@@ -644,9 +664,12 @@ async function checkUpdate() {
       const s = await chrome.storage.session.get(['tabRec', 'screenRec', 'videoRecs', 'hlsJobs']);
       // 저장 중인 파일도 확장을 다시 켜면 끊기므로 함께 확인한다
       const saving = (await chrome.downloads.search({ state: 'in_progress' })).some(d => d.byExtensionId === chrome.runtime.id);
-      const fetching = (await chrome.runtime.sendMessage({ type: 'get-stream', tabId: -1, incognito: true }).catch(() => null))?.fetching?.length > 0; // 틱톡처럼 저장 전에 받고 있는 것
+      const st = await chrome.runtime.sendMessage({ type: 'get-stream', tabId: -1, incognito: true }).catch(() => null);
+      const fetching = st?.fetching?.length > 0; // 틱톡처럼 저장 전에 받고 있는 것
       const busy = s.tabRec || s.screenRec || Object.values(s.videoRecs || {}).some(f => f?.length) || (s.hlsJobs || []).some(isActive) || saving || fetching;
-      if (busy) return say('녹화·스트리밍 받기·파일 저장이 끝난 뒤에 적용해 주세요.');
+      const recWin = await chrome.runtime.sendMessage({ type: 'screenrec-busy' }).catch(() => null);
+      if (recWin?.unsaved || st?.unsavedAny) return say('저장하지 못한 녹화가 있습니다. 먼저 다시 저장하거나 버려 주세요. 지금 적용하면 녹화한 내용이 사라집니다.');
+      if (busy || recWin?.busy) return say('녹화·스트리밍 받기·파일 저장이 끝난 뒤에 적용해 주세요.');
       chrome.runtime.reload();
     };
     $('#update-later').onclick = () => { $('#update').hidden = true; };

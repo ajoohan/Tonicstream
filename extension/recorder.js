@@ -254,8 +254,9 @@ async function saveRecording(r) {
     // 이름에 이미 날짜가 있으므로 저장 폴더 설정만 적용
     const filename = await buildName(r.name, '', r.ext, { plain: true });
     const downloadId = await safeDownload(r.url, filename);
-    r.thumb.then(thumb => chrome.runtime.sendMessage({ type: 'log-save', entry: { kind: '화면 녹화', title: r.name, pageUrl: '', filename, downloadId, thumb, incognito: r.incognito } })).catch(() => {});
+    const logged = r.thumb.then(thumb => chrome.runtime.sendMessage({ type: 'log-save', entry: { kind: '화면 녹화', title: r.name, pageUrl: '', filename, downloadId, thumb, incognito: r.incognito } })).catch(() => {});
     const d = await waitDownload(downloadId);
+    await logged; // 보관함에 적기 전에 창을 닫으면 기록이 빠지므로, 다 적은 뒤에 끝났다고 알린다
     if (d?.state === 'complete') unsaved = null;
     else why = d?.error === 'FILE_NO_SPACE' ? '저장 공간이 부족합니다. 공간을 비운 뒤 ' : '';
   } catch (e) { why = `${e.message} `; }
@@ -282,6 +283,8 @@ async function waitDownload(id) {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (_sender.tab) return; // 팝업·배경이 보낸 것만 (웹페이지 속 스크립트는 거절)
   if (msg.type === 'screenrec-stop') { const was = !!rec; stop(); sendResponse({ ok: true, recording: was }); }
+  // [지금 적용]이 확장을 다시 켜기 전에 묻는다. 다시 켜면 이 창이 경고 없이 닫힌다.
+  if (msg.type === 'screenrec-busy') sendResponse({ busy: !!(rec || starting || saving), unsaved: !!unsaved });
 });
 
 // 녹화 도중 창을 닫으면 상태 표시만 정리 (녹화 내용은 저장되지 않음)

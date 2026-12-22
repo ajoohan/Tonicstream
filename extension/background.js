@@ -395,7 +395,7 @@ chrome.webRequest.onHeadersReceived.addListener(
 // 확장 자체 화면(팝업·보관함·녹화 창·숨겨진 페이지)에서만 받는 요청. 웹페이지에 들어간 content.js가 보낸 것은 거절한다.
 const captureTabs = new Set(); // 페이지 전체 캡처가 진행 중인 탭
 const EXT_ONLY = new Set(['capture-start', 'tabrec-start', 'tabrec-stop', 'tabrec-ended', 'download', 'shot-tab', 'log-save', 'library-update', 'probe-media',
-  'library-import', 'library-trim-seen', 'diag', 'news-get', 'news-read', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams']);
+  'library-import', 'library-trim-seen', 'diag', 'news-get', 'news-read', 'hls-start', 'hls-cancel', 'hls-stop', 'hls-clear', 'hls-probe', 'hls-host', 'hls-progress', 'hls-done', 'add-streams', 'unsaved-save', 'unsaved-drop']);
 const SAVE_EXTS = new Set(['mp4', 'm4v', 'webm', 'mov', 'ogv', 'mkv', 'png', 'm4a', 'weba']);
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -467,12 +467,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const id = await safeDownload(msg.url, filename);
         // 시크릿 창처럼 배경이 페이지의 임시 주소를 읽지 못하는 경우 저장이 곧바로 실패한다.
         // 그때는 실패로 답해, 페이지가 링크 클릭 방식으로 직접 저장하게 한다.
-        if (await failedEarly(id)) throw new Error('저장을 시작하지 못했습니다.');
+        if (await failedEarly(id)) {
+          const [d] = await chrome.downloads.search({ id });
+          throw Object.assign(new Error('저장을 시작하지 못했습니다.'), { code: d?.error || '' });
+        }
+        // 녹화한 내용은 페이지가 갖고 있다. 다 저장됐는지 알려 주어, 실패하면 페이지가 버리지 않고 다시 저장할 수 있게 한다.
+        if (_sender.tab && msg.tellEnd) await trackBlob(id, { url: msg.url, page: { tabId: _sender.tab.id, frameId: _sender.frameId || 0 } });
         logSave({ kind: msg.kind || '영상 녹화', title: msg.title, pageUrl: _sender.tab?.url || '', filename, downloadId: id, thumb: msg.thumb, incognito: _sender.tab?.incognito });
         return id;
       })
       .then(id => sendResponse({ ok: true, id }))
-      .catch(e => sendResponse({ ok: false, error: e.message }));
+      .catch(e => sendResponse({ ok: false, error: e.message, code: e.code || '' }));
     return true;
   }
   // 페이지 전체 캡처: 팝업이 시작을 알린 탭에서만, 그 탭의 content.js가 화면을 한 장씩 요청할 수 있다
@@ -532,11 +537,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'get-stream') {
     // 확장 화면(팝업)만 목록을 본다. 웹페이지에 들어간 content.js에는 알려 주지 않는다.
     if (!_sender.url?.startsWith(chrome.runtime.getURL(''))) { sendResponse({ any: false, lists: [], jobs: [] }); return; }
-    Promise.all([streamTabsReady, jobsNow()]).then(([, jobs]) =>
+    Promise.all([streamTabsReady, jobsNow(), unsavedNow()]).then(([, jobs, unsaved]) =>
       // 시크릿 창에서 더한 다운로드는 시크릿 창의 팝업에서만 보인다
       sendResponse({ any: streamTabs.has(msg.tabId), lists: streamTabs.get(msg.tabId)?.hls || [],
         jobs: jobs.filter(j => !j.incognito || msg.incognito).map(({ urls, ...j }) => j),
-        fetching: [...fetching].filter(f => !f.incognito || msg.incognito) }));
+        fetching: [...fetching].filter(f => !f.incognito || msg.incognito),
+        unsaved: unsaved.filter(u => !u.incognito || msg.incognito).map(({ url, thumb, ...u }) => u), unsavedAny: unsaved.length > 0 }));
     return true;
   }
   // 팝업이 페이지 안에서 찾아낸 조각 목록 주소 (확장이 켜지기 전에 불러온 것 등)
@@ -573,6 +579,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     });
     return true;
   }
+  if (msg.type === 'unsaved-save') { saveAgain(String(msg.id)).then(sendResponse, e => sendResponse({ ok: false, error: `저장하지 못했습니다: ${e.message}` })); return true; }
+  if (msg.type === 'unsaved-drop') { dropUnsaved(String(msg.id)).then(() => sendResponse({ ok: true })); return true; }
   if (msg.type === 'hls-start') { hlsEnqueue(msg).then(sendResponse, e => sendResponse({ ok: false, error: e.message })); return true; }
   if (msg.type === 'hls-stop') { hlsStop(String(msg.id)).then(() => sendResponse({ ok: true })); return true; }
   if (msg.type === 'hls-cancel') { hlsCancel(String(msg.id)).then(() => sendResponse({ ok: true })); return true; }
@@ -619,7 +627,7 @@ async function download(url, filename, incognito = false) {
     if (!res?.ok) throw new Error(res?.error || '받기 실패');
     // 저장이 시작된 뒤(in_progress)에 카운트를 내려야 숨겨진 페이지가 먼저 닫히지 않는다
     const id = await safeDownload(res.url, filename);
-    offscreenBlobs.set(id, res.url); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 영상 데이터를 놓아 준다
+    await trackBlob(id, { url: res.url }); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 영상 데이터를 놓아 준다
     return id;
   } finally {
     fetchesInFlight--;
@@ -656,7 +664,8 @@ async function ensureOffscreen() {
 // 저장 건수를 세지 않고 매번 실제 상태를 확인하므로, 화면 녹화 저장 등이 섞여도 어긋나지 않는다.
 let tabRecStarting = 0;
 async function maybeCloseOffscreen() {
-  if (fetchesInFlight > 0 || creatingOffscreen || tabRecStarting) return;
+  if (fetchesInFlight > 0 || creatingOffscreen || tabRecStarting || blobWork) return;
+  if ((await unsavedNow()).length) return; // 저장하지 못한 녹화를 이 페이지가 갖고 있다
   const [{ tabRec }, active] = await Promise.all([
     chrome.storage.session.get('tabRec'),
     chrome.downloads.search({ state: 'in_progress' }),
@@ -665,22 +674,97 @@ async function maybeCloseOffscreen() {
   if (tabRec || tabRecStarting || fetchesInFlight > 0 || active.some(d => d.url.startsWith(EXT_BLOB))) return;
   if (!(await chrome.offscreen.hasDocument())) return;
   // 위에서 기다리는 사이 새 작업이 시작됐을 수 있으므로 닫기 직전에 한 번 더 확인
-  if (fetchesInFlight > 0 || creatingOffscreen || tabRecStarting || closingOffscreen || hlsStarting || hlsProbing) return;
+  if (fetchesInFlight > 0 || creatingOffscreen || tabRecStarting || closingOffscreen || hlsStarting || hlsProbing || blobWork) return;
   closingOffscreen = chrome.offscreen.closeDocument().catch(() => {}).finally(() => { closingOffscreen = null; });
   await closingOffscreen;
 }
 
-const offscreenBlobs = new Map(); // 다운로드 번호 → 숨겨진 페이지가 만든 임시 주소
+// 저장 중인 임시 주소: 다운로드 번호 → { url, again?, page? }
+//  again: 저장에 실패하면 버리지 않고 다시 저장할 수 있게 남겨 둘 정보 (탭 녹화·스트리밍 결과)
+//  page:  내용을 갖고 있는 웹페이지 (영상 녹화). 결과를 그 페이지에 알려 준다
+// 큰 파일을 쓰는 동안 배경이 잠들 수 있어 session 저장소에도 둔다.
+const blobSaves = new Map();
+const blobsReady = chrome.storage.session.get('blobSaves').then(r => { for (const [k, v] of r.blobSaves || []) if (!blobSaves.has(k)) blobSaves.set(k, v); }).catch(() => {});
+const storeBlobs = () => chrome.storage.session.set({ blobSaves: [...blobSaves] }).catch(() => {});
+let blobWork = 0; // 저장 결과를 정리하는 중 (그사이 숨겨진 페이지를 닫지 않게)
+async function trackBlob(id, info) {
+  blobSaves.set(id, info);
+  await blobsReady;
+  await storeBlobs();
+  // 적어 두기 전에 이미 끝났으면(아주 작은 파일, 곧바로 실패) 소식이 다시 오지 않으므로 여기서 정리한다
+  const [d] = await chrome.downloads.search({ id }).catch(() => []);
+  if (d && d.state !== 'in_progress') await blobSaved(id, d.state, d.error);
+}
+async function blobSaved(id, state, error = '') {
+  blobWork++;
+  try {
+    await blobsReady;
+    const b = blobSaves.get(id);
+    if (!b) return;
+    blobSaves.delete(id);
+    const lost = state === 'interrupted' && error !== 'USER_CANCELED';
+    if (b.page) {
+      chrome.tabs.sendMessage(b.page.tabId, { type: 'save-ended', url: b.url, ok: !lost, reason: lost ? saveFailText(error) : '' }, { frameId: b.page.frameId }).catch(() => {});
+    } else if (lost && b.again) {
+      await keepUnsaved({ ...b.again, url: b.url, downloadId: id, reason: saveFailText(error) });
+      if (b.again.job) await jobsEdit(list => list.map(j => (j.id === b.again.job && j.state === 'done' ? { ...failed(j, saveFailText(error)), downloadId: null } : j)));
+    }
+    // 스트리밍 결과는 디스크의 임시 파일이다. 지워졌다는 답을 받은 뒤에 숨겨진 페이지를 닫아야 파일이 남지 않는다.
+    else await chrome.runtime.sendMessage({ type: 'offscreen-revoke', url: b.url }).catch(() => {});
+    await storeBlobs();
+  } finally { blobWork--; }
+}
+const saveFailText = code => (code === 'FILE_NO_SPACE' ? '저장 공간이 부족해 파일로 저장하지 못했습니다.' : `파일로 저장하지 못했습니다.${code ? ` (${code})` : ''}`);
 chrome.downloads.onChanged.addListener(async d => {
   if (!d.state || d.state.current === 'in_progress') return;
-  if (offscreenBlobs.has(d.id)) {
-    const url = offscreenBlobs.get(d.id);
-    offscreenBlobs.delete(d.id);
-    // 스트리밍 결과는 디스크의 임시 파일이다. 지워졌다는 답을 받은 뒤에 숨겨진 페이지를 닫아야 파일이 남지 않는다.
-    await chrome.runtime.sendMessage({ type: 'offscreen-revoke', url }).catch(() => {});
-  }
+  await blobSaved(d.id, d.state.current, d.error?.current);
   maybeCloseOffscreen();
 });
+
+// ── 저장하지 못한 녹화 ──
+// 다시 만들 수 없는 것이므로, 다시 저장하거나 버릴 때까지 숨겨진 페이지가 내용을 갖고 있게 한다. 팝업과 탭 녹화 조절 창에서 다시 저장한다.
+let unsavedQueue = Promise.resolve();
+const unsavedEdit = fn => (unsavedQueue = unsavedQueue.catch(() => {}).then(async () => {
+  const { unsavedRecs = [] } = await chrome.storage.session.get('unsavedRecs');
+  const next = fn(unsavedRecs);
+  if (next) await chrome.storage.session.set({ unsavedRecs: next });
+  return next || unsavedRecs;
+}));
+const unsavedNow = () => unsavedEdit(() => null).catch(() => []);
+async function keepUnsaved(rec) {
+  const id = crypto.randomUUID();
+  await unsavedEdit(list => [...list, { ...rec, id, at: Date.now() }]);
+  return id;
+}
+const savingAgain = new Set(); // 연달아 눌러도 한 번만
+async function saveAgain(id) {
+  const u = (await unsavedNow()).find(x => x.id === id);
+  if (!u || savingAgain.has(id)) return { ok: false, error: '이미 저장했거나 버린 녹화입니다.' };
+  savingAgain.add(id);
+  blobWork++;
+  try {
+    // 숨겨진 페이지가 사라졌으면(메모리 부족 등) 내용도 함께 사라진 것이다
+    if (!(await chrome.offscreen.hasDocument())) {
+      await unsavedEdit(list => list.filter(x => x.id !== id));
+      return { ok: false, error: '녹화한 내용이 더 이상 남아 있지 않습니다.' };
+    }
+    const { id: _, url, downloadId: __, reason, at, ...again } = u;
+    const did = await safeDownload(url, u.filename);
+    await unsavedEdit(list => list.filter(x => x.id !== id));
+    if (again.job) await jobsEdit(list => list.map(j => (j.id === again.job ? { ...j, state: 'done', error: '', downloadId: did, endedAt: Date.now() } : j)));
+    await trackBlob(did, { url, again });
+    logSave({ ...again, downloadId: did });
+    return { ok: true, downloadId: did };
+  } finally { blobWork--; savingAgain.delete(id); maybeCloseOffscreen(); }
+}
+async function dropUnsaved(id) {
+  if (savingAgain.has(id)) return;
+  const u = (await unsavedNow()).find(x => x.id === id);
+  if (!u) return;
+  await chrome.runtime.sendMessage({ type: 'offscreen-revoke', url: u.url }).catch(() => {});
+  await unsavedEdit(list => list.filter(x => x.id !== id));
+  maybeCloseOffscreen();
+}
 
 // ── 탭 전체 녹화 ─────────────────────────────────────────
 // 영상 요소 녹화가 막히는 사이트에서도 탭 화면+소리를 그대로 녹화한다.
@@ -757,18 +841,28 @@ function onTabRecEnded(msg) {
   tabRecQueue = tabRecQueue.then(() => finishTabRec(msg)).catch(e => console.warn(e));
   return tabRecQueue;
 }
-async function finishTabRec({ url, filename }) {
+async function finishTabRec(msg) {
+  blobWork++; // 결과를 적어 두기 전에 숨겨진 페이지가 닫히지 않게
+  try { await tabRecDone(msg); } finally { blobWork--; }
+  maybeCloseOffscreen();
+}
+async function tabRecDone({ url, filename }) {
   // 저장을 먼저 시작한 뒤 녹화 상태를 지워야, 그 사이 숨겨진 페이지가 닫혀 임시 파일이 사라지지 않는다
-  const id = url ? await safeDownload(url, filename).catch(e => console.warn('탭 녹화 저장 실패', e)) : null;
-  if (id != null) offscreenBlobs.set(id, url); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 녹화 데이터를 놓아 준다
+  let why = '';
+  const id = url ? await safeDownload(url, filename).catch(e => { console.warn('탭 녹화 저장 실패', e); why = e.message; }) : null;
   const { tabRec } = await chrome.storage.session.get('tabRec');
+  // 저장이 끝나면 숨겨진 페이지가 잡고 있는 녹화 데이터를 놓아 주고, 실패하면 다시 저장할 수 있게 남겨 둔다
+  // (녹화 정보를 모르면 시크릿 창 여부도 모르므로, 보관함에 남지 않게 시크릿으로 다룬다)
+  const again = { kind: '탭 녹화', title: tabRec?.title || '', pageUrl: tabRec?.pageUrl || '', filename, thumb: tabRec?.thumb || '', incognito: tabRec ? !!tabRec.incognito : true };
+  let unsavedId = null;
+  if (id != null) await trackBlob(id, { url, again });
+  else if (url) unsavedId = await keepUnsaved({ ...again, url, reason: `파일로 저장하지 못했습니다.${why ? ` (${why})` : ''}` });
   // 녹화 정보를 모르면(이미 정리됨) 시크릿 창 여부도 알 수 없으므로 보관함에 남기지 않는다
   if (id != null && tabRec) logSave({ kind: '탭 녹화', title: tabRec.title, pageUrl: tabRec.pageUrl, filename, downloadId: id, thumb: tabRec.thumb, incognito: tabRec.incognito });
   // 조절 창이 "저장했습니다 / 저장하지 못했습니다"를 바르게 보여주도록 결과를 남긴다 (파일이 다 써졌는지는 조절 창이 다운로드 번호로 확인한다)
-  if (tabRec) await chrome.storage.session.set({ tabRecResult: { saved: id != null, downloadId: id ?? null, at: Date.now() } });
+  if (tabRec) await chrome.storage.session.set({ tabRecResult: { saved: id != null, downloadId: id ?? null, unsavedId, at: Date.now() } });
   await chrome.storage.session.remove('tabRec');
   if (tabRec) updateBadge(tabRec.tabId);
-  maybeCloseOffscreen();
 }
 
 chrome.tabs.onRemoved.addListener(async tabId => {
@@ -1366,7 +1460,7 @@ async function hlsCancel(id) {
 chrome.downloads.onChanged.addListener(d => {
   if (d.state?.current !== 'interrupted') return;
   const code = d.error?.current || '';
-  const why = code === 'USER_CANCELED' ? '파일 저장을 취소했습니다.' : code === 'FILE_NO_SPACE' ? '저장 공간이 부족해 파일로 저장하지 못했습니다.' : `파일로 저장하지 못했습니다.${code ? ` (${code})` : ''}`;
+  const why = code === 'USER_CANCELED' ? '파일 저장을 취소했습니다.' : saveFailText(code);
   jobsEdit(list => (list.some(j => j.state === 'done' && j.downloadId === d.id)
     ? list.map(j => (j.state === 'done' && j.downloadId === d.id ? { ...failed(j, why), downloadId: null } : j)) : undefined));
 });
@@ -1385,7 +1479,12 @@ async function hlsProgress({ job, done, total, bytes, seconds, live, quality }) 
   if (becameLive) pump(); // 생방송인 것이 드러났으면, 기다리던 다른 영상을 함께 받기 시작한다
 }
 async function hlsDone(res) {
-  let blobUrl = res.ok ? res.url : '';
+  blobWork++; // 결과를 적어 두기 전에 숨겨진 페이지가 닫히지 않게
+  try { await finishJob(res); } finally { blobWork--; }
+  pump();
+}
+async function finishJob(res) {
+  let blobUrl = res.ok ? res.url : '', tracked = null;
   await jobsEdit(async list => {
     const j = list.find(x => x.id === res.job);
     if (!j || j.state !== 'running') return; // 지난 작업(취소·중단 처리된 것)의 소식
@@ -1397,17 +1496,22 @@ async function hlsDone(res) {
     else {
       try {
         const filename = await buildName(j.title, j.pageUrl, res.audioOnly ? 'm4a' : 'mp4', { suffix: res.partial ? '일부' : '' });
-        const id = await safeDownload(res.url, filename);
+        // 저장이 끝나면 숨겨진 페이지가 잡고 있는 데이터(디스크의 임시 파일 포함)를 놓아 주고, 실패하면 다시 저장할 수 있게 남겨 둔다
+        const again = { kind: res.live ? '생방송 받기' : '스트리밍 다운로드', title: j.title, pageUrl: j.pageUrl, filename, thumb: '', incognito: !!j.incognito, job: j.id };
         blobUrl = '';
-        offscreenBlobs.set(id, res.url); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 데이터(디스크의 임시 파일 포함)를 놓아 준다
-        logSave({ kind: res.live ? '생방송 받기' : '스트리밍 다운로드', title: j.title, pageUrl: j.pageUrl, filename, downloadId: id, thumb: '', incognito: j.incognito });
+        const id = await safeDownload(res.url, filename).catch(async e => {
+          await keepUnsaved({ ...again, url: res.url, reason: `파일로 저장하지 못했습니다. (${e.message})` });
+          throw e;
+        });
+        tracked = [id, { url: res.url, again }];
+        logSave({ ...again, downloadId: id });
         next = { ...j, state: 'done', size: res.size, seconds: res.seconds, quality: res.quality, partial: !!res.partial, live: !!res.live,
           note: typeof res.note === 'string' ? res.note : '', downloadId: id, fileName: filename, endedAt: Date.now() };
       } catch (e) { next = failed(j, e.message); }
     }
     return list.map(x => (x === j ? next : x));
   });
+  if (tracked) await trackBlob(...tracked);
   // 저장으로 이어지지 않은 결과물은 바로 놓아 준다
   if (blobUrl) chrome.runtime.sendMessage({ type: 'offscreen-revoke', url: blobUrl }).catch(() => {});
-  pump();
 }

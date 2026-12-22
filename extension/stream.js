@@ -566,6 +566,8 @@ async function runJobInner(msg, report, job) {
     // 생방송은 다시 받을 수 없으므로 되도록 이어 간다: 서버에서 사라진 조각(404·410)은 건너뛰고, 잇달아 여러 개면 끝난 것으로 본다.
     // 시각은 원래대로 두므로 그 자리만 비고 영상과 소리는 어긋나지 않는다.
     // 연달아 빠진 수는 입력(영상·소리)마다 따로 센다. 함께 세면 소리만 오고 영상이 사라진 방송이 끝나지 않는다.
+    // 끝난 것으로 보는 것은 첫 입력(영상)이 빠질 때뿐이다. 소리만 끊긴 동안에는 영상을 계속 받고, 소리가 돌아오면 이어 붙인다.
+    const mainSrc = sources[0].name;
     const missRow = new Map();
     let missed = 0;
     const carryDisc = new Set(); // 건너뛴 조각에 붙어 있던 이어 붙임 표시는 같은 입력의 다음 조각으로 넘긴다
@@ -584,7 +586,7 @@ async function runJobInner(msg, report, job) {
           let bytes;
           try { bytes = await inflight.shift(); } catch (e) {
             if (!(e instanceof NetError) || signal.aborted) throw e;
-            if (pres.live && !items[i].init && (e.status === 404 || e.status === 410) && (missRow.get(items[i].src) || 0) < 5) {
+            if (pres.live && !items[i].init && (e.status === 404 || e.status === 410) && (items[i].src !== mainSrc || (missRow.get(mainSrc) || 0) < 5)) {
               missRow.set(items[i].src, (missRow.get(items[i].src) || 0) + 1);
               missed++;
               if (items[i].disc) carryDisc.add(items[i].src);

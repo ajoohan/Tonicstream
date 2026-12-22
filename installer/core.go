@@ -195,6 +195,8 @@ func safeRel(name string) (string, bool) {
 	return r, true
 }
 
+var rename = os.Rename // 시험에서 실패를 흉내 낼 수 있게
+
 // dir을 ZIP의 내용으로 바꾼다. 지난 목록(files.txt)에 있었고 새 버전에 없는 파일만 지운다.
 // manifest.json(버전)은 맨 마지막에 바꿔, 브라우저가 새 버전을 알아챌 때 다른 파일은 이미 모두 바뀌어 있게 한다.
 func installZip(dir string, zipData []byte) error {
@@ -227,11 +229,16 @@ func installZip(dir string, zipData []byte) error {
 		return err
 	}
 	// 1) 새 파일을 모두 임시 이름으로 먼저 쓴다. 하나라도 못 쓰면 지금 파일은 건드리지 않고 그만둔다.
-	type item struct{ rel, tmp, dest, bak string }
+	//    옛 파일도 미리 복사해 둔다. 바꿀 때는 이름 바꾸기 한 번이면 되므로, 그 순간 PC가 꺼져도 파일이 비는 일이 없다.
+	type item struct {
+		rel, tmp, dest, bak string
+		had                 bool // 전에도 있던 파일
+	}
 	var items []item
 	defer func() {
 		for _, it := range items {
 			os.Remove(it.tmp)
+			os.Remove(it.bak)
 		}
 	}()
 	stage := func(f *zip.File, r string) error {
@@ -247,7 +254,7 @@ func installZip(dir string, zipData []byte) error {
 			return err
 		}
 		defer rc.Close()
-		it := item{r, dest + ".tonicnew", dest, dest + ".tonicold"}
+		it := item{rel: r, tmp: dest + ".tonicnew", dest: dest, bak: dest + ".tonicold"}
 		w, err := os.Create(it.tmp)
 		if err != nil {
 			return err
@@ -257,7 +264,18 @@ func installZip(dir string, zipData []byte) error {
 		if e := w.Close(); err == nil {
 			err = e
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(dest)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		items[len(items)-1].had = true
+		return os.WriteFile(it.bak, b, 0o644)
 	}
 	for _, f := range zr.File {
 		r, ok := safeRel(f.Name)
@@ -273,24 +291,16 @@ func installZip(dir string, zipData []byte) error {
 	}
 	// 2) 모두 준비됐으면 이름을 바꿔 끼운다. 도중에 막히면 이미 바꾼 것까지 옛 파일로 되돌린다 (새 것과 옛 것이 섞이지 않게).
 	for i, it := range items {
-		os.Remove(it.bak)
-		err := os.Rename(it.dest, it.bak)
-		if err == nil || os.IsNotExist(err) {
-			err = os.Rename(it.tmp, it.dest)
-		}
-		if err != nil {
-			for j := i; j >= 0; j-- {
-				if _, e := os.Stat(items[j].bak); e == nil {
-					os.Rename(items[j].bak, items[j].dest)
-				} else if j < i {
-					os.Remove(items[j].dest) // 전에는 없던 파일
+		if err := rename(it.tmp, it.dest); err != nil {
+			for _, d := range items[:i] {
+				if d.had {
+					os.Rename(d.bak, d.dest)
+				} else {
+					os.Remove(d.dest)
 				}
 			}
 			return fmt.Errorf("파일을 바꾸지 못했습니다 (%s): %v", it.rel, err)
 		}
-	}
-	for _, it := range items {
-		os.Remove(it.bak)
 	}
 	for _, r := range old {
 		if keep[strings.ToLower(r)] {

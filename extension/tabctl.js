@@ -17,6 +17,17 @@ function tick() {
   if (startedAt) $('#timer').textContent = `● ${fmt((Date.now() - startedAt) / 1000)}`;
 }
 
+// 저장에 실패한 이 녹화가 남아 있는지. 배경이 실패를 알아채고 적어 두는 데 잠깐 걸릴 수 있어 몇 번 확인한다.
+async function keptOf(r) {
+  for (let i = 0; r && i < 6; i++) {
+    const { unsavedRecs = [] } = await chrome.storage.session.get('unsavedRecs');
+    const u = unsavedRecs.find(x => x.id === r.unsavedId || (r.downloadId != null && x.downloadId === r.downloadId));
+    if (u) return u;
+    await new Promise(res => setTimeout(res, 200));
+  }
+  return null;
+}
+
 let over = false;
 async function ended() {
   if (over) return;
@@ -36,6 +47,19 @@ async function ended() {
   }
   $('#timer').textContent = saved ? '저장했습니다' : '저장하지 못했습니다';
   if (saved) $('#timer').style.color = 'var(--fg)';
+  // 배경이 내용을 버리지 않고 두었으면 여기서 바로 다시 저장할 수 있다 (이 창을 닫아도 팝업의 내려받기 목록에 남아 있다)
+  const kept = saved ? null : await keptOf(tabRecResult);
+  if (kept) {
+    $('#hint').textContent = `${kept.reason} 이 창을 닫아도 Tonicstream 아이콘을 눌러 다시 저장할 수 있습니다.`;
+    Object.assign($('#stop'), { hidden: false, disabled: false, textContent: '다시 저장', onclick: async () => {
+      $('#stop').disabled = true;
+      const res = await chrome.runtime.sendMessage({ type: 'unsaved-save', id: kept.id }).catch(() => null);
+      if (!res?.ok) { $('#hint').textContent = res?.error || '저장하지 못했습니다.'; $('#stop').disabled = false; return; }
+      await chrome.storage.session.set({ tabRecResult: { saved: true, downloadId: res.downloadId, at: Date.now() } });
+      over = false; ended();
+    } });
+    return;
+  }
   $('#stop').hidden = true;
   $('#hint').textContent = saved ? '다운로드 폴더를 확인하세요. 이 창은 곧 닫힙니다.' : '녹화된 내용이 없거나 저장 중 문제가 생겼습니다. 다시 녹화해 주세요.';
   setTimeout(() => window.close(), saved ? 2500 : 8000);
