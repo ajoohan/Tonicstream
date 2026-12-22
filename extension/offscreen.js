@@ -3,6 +3,12 @@
 // 이 페이지는 확장의 배경(background)이 보낸 요청만 처리한다. 웹페이지에 들어간 content.js가 보낸 것(sender.tab 있음)은 무시.
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!_sender.tab && msg.type === 'offscreen-revoke' && /^blob:/.test(msg.url || '')) { URL.revokeObjectURL(msg.url); return; }
+  // 이 주소의 내용을 아직 갖고 있는지 (이 페이지가 한 번 사라졌다 다시 만들어졌으면 예전 주소는 읽히지 않는다)
+  if (!_sender.tab && msg.type === 'offscreen-has') {
+    fetch(msg.url).then(async r => { const rd = r.body.getReader(); await rd.read(); rd.cancel().catch(() => {}); return true; })
+      .catch(() => false).then(has => sendResponse({ has }));
+    return true;
+  }
   if (_sender.tab || msg.type !== 'offscreen-fetch') return;
   fetchBlob(msg.url)
     .then(b => sendResponse({ ok: true, url: URL.createObjectURL(b) }))

@@ -743,10 +743,12 @@ async function saveAgain(id) {
   savingAgain.add(id);
   blobWork++;
   try {
-    // 숨겨진 페이지가 사라졌으면(메모리 부족 등) 내용도 함께 사라진 것이다
-    if (!(await chrome.offscreen.hasDocument())) {
+    // 숨겨진 페이지가 사라졌으면(메모리 부족 등) 내용도 함께 사라진 것이다. 다른 일로 다시 만들어졌을 수도 있으므로 직접 물어본다.
+    const has = await chrome.offscreen.hasDocument()
+      && (await chrome.runtime.sendMessage({ type: 'offscreen-has', url: u.url }).catch(() => null))?.has !== false;
+    if (!has) {
       await unsavedEdit(list => list.filter(x => x.id !== id));
-      return { ok: false, error: '녹화한 내용이 더 이상 남아 있지 않습니다.' };
+      return { ok: false, error: '녹화한 내용이 더 이상 남아 있지 않아 목록에서 지웠습니다.' };
     }
     const { id: _, url, downloadId: __, reason, at, ...again } = u;
     const did = await safeDownload(url, u.filename);
@@ -1119,6 +1121,16 @@ function logSave(entry) {
   }).catch(e => console.warn('보관함 기록 실패', e));
   return libraryQueue;
 }
+// 녹화본 저장이 도중에 실패하면 저장을 시작할 때 남긴 기록을 지운다 (다시 저장하면 새로 적으므로, 열 수 없는 기록이 함께 남지 않게)
+chrome.downloads.onChanged.addListener(async d => {
+  if (d.state?.current !== 'interrupted') return;
+  const [x] = await chrome.downloads.search({ id: d.id });
+  if (!x?.url.startsWith('blob:') || x.byExtensionId !== chrome.runtime.id) return;
+  libraryQueue = libraryQueue.then(async () => {
+    const { library = [] } = await chrome.storage.local.get('library');
+    if (library.some(e => e.downloadId === d.id)) await saveLibrary(library.filter(e => e.downloadId !== d.id));
+  }).catch(e => console.warn('보관함 정리 실패', e));
+});
 const THUMB_MAX = 20_000;
 
 // 저장 공간이 모자라면 오래된 절반의 미리보기를 지우고 한 번 더 시도
