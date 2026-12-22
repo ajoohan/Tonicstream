@@ -191,25 +191,8 @@ func systemProxy() func(*http.Request) (*url.URL, error) {
 	}
 	u16 := unsafe.Slice((*uint16)(unsafe.Pointer(&raw[0])), len(raw)/2)
 	server := syscall.UTF16ToString(u16)
-	// "host:port" 또는 "http=host:port;https=host:port"
-	pick := server
-	for _, part := range strings.Split(server, ";") {
-		if kv := strings.SplitN(part, "=", 2); len(kv) == 2 && strings.EqualFold(kv[0], "https") {
-			pick = kv[1]
-		}
-	}
-	if strings.Contains(pick, "=") {
-		for _, part := range strings.Split(server, ";") {
-			if kv := strings.SplitN(part, "=", 2); len(kv) == 2 && strings.EqualFold(kv[0], "http") {
-				pick = kv[1]
-			}
-		}
-	}
-	if !strings.Contains(pick, "://") {
-		pick = "http://" + pick
-	}
-	pu, err := url.Parse(pick)
-	if err != nil || pu.Host == "" {
+	pu := parseProxy(server)
+	if pu == nil {
 		return http.ProxyFromEnvironment
 	}
 	return func(*http.Request) (*url.URL, error) { return pu, nil }

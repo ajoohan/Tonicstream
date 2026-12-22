@@ -40,6 +40,37 @@ var proxy = http.ProxyFromEnvironment
 
 var client = &http.Client{Timeout: 3 * time.Minute, Transport: &http.Transport{Proxy: func(r *http.Request) (*url.URL, error) { return proxy(r) }}}
 
+// Windows 프록시 설정 글자를 주소로 바꾼다: "host:port" 또는 "http=host:port;https=host:port;socks=host:port".
+// https → http → socks 순으로 고른다. 쓸 수 있는 항목이 없으면 nil (프록시 없이 연결).
+func parseProxy(server string) *url.URL {
+	entries := map[string]string{}
+	for _, part := range strings.Split(server, ";") {
+		part = strings.TrimSpace(part)
+		if k, v, ok := strings.Cut(part, "="); ok {
+			entries[strings.ToLower(strings.TrimSpace(k))] = strings.TrimSpace(v)
+		} else if part != "" {
+			entries["all"] = part
+		}
+	}
+	for _, k := range []string{"https", "http", "all", "socks"} {
+		v := entries[k]
+		if v == "" {
+			continue
+		}
+		if !strings.Contains(v, "://") {
+			if k == "socks" {
+				v = "socks5://" + v
+			} else {
+				v = "http://" + v
+			}
+		}
+		if u, err := url.Parse(v); err == nil && u.Host != "" {
+			return u
+		}
+	}
+	return nil
+}
+
 func get(u string) ([]byte, error) {
 	resp, err := client.Get(u)
 	if err != nil {

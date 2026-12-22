@@ -148,13 +148,14 @@ async function updateBadge(tabId) {
   const [media, { tabRec, videoRecs, screenRec }] = await Promise.all([load(), chrome.storage.session.get(['tabRec', 'videoRecs', 'screenRec'])]);
   const rec = !!screenRec || tabRec?.tabId === tabId || !!videoRecs?.[tabId]?.length;
   const n = media[tabId]?.length || 0;
-  await badgeColorReady; // 전체 배지 색을 아직 못 읽었으면 기다린다 (배경이 막 깨어난 경우 회색으로 잘못 칠하지 않게)
+  await Promise.all([badgeColorReady, dlBadgeReady]); // 전체 배지 색을 아직 못 읽었으면 기다린다 (배경이 막 깨어난 경우 회색으로 잘못 칠하지 않게)
   // 녹화가 끝나면 색을 되돌리고, 표시할 것이 없으면 탭별 글자를 비워(null) 전체 배지(화면 녹화 REC)를 따르게 한다
   try {
     // 표시할 것이 없는 탭은 전체 배지(공지 N 등)가 보이므로 색도 전체 배지에 맞춘다 (탭별 색은 지우는 방법이 없음)
-    // 순서: 녹화 중(REC) > 내려받는 중(37% 또는 ↓, 모든 탭에 보임) > 이 탭에서 찾은 파일 개수 > 전체 배지(공지 N)
+    // 순서: 녹화 중(REC) > 내려받는 중(37% 또는 ↓) > 이 탭에서 찾은 파일 개수 > 전체 배지(공지 N).
+    // 찾은 파일이 없는 탭에는 글자를 따로 적지 않는다. 적으면 전체 배지의 진행률이 가려져 처음 값에 멈춘 것처럼 보인다.
     chrome.action.setBadgeBackgroundColor({ tabId, color: rec ? '#e5484d' : dlBadge ? DL_COLOR : n ? '#5f6368' : globalBadgeColor }).catch(() => {});
-    chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : dlBadge || (n ? String(n) : null) }).catch(() => {});
+    chrome.action.setBadgeText({ tabId, text: rec ? 'REC' : n ? dlBadge || String(n) : null }).catch(() => {});
   } catch { chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {}); }
 }
 
@@ -211,14 +212,22 @@ function checkNews(force = false) {
 // ── 내려받는 중 표시 ──
 // 스트리밍 다운로드(진행률을 알면 "37%", 생방송·준비 중이면 "↓")나 이 확장이 저장 중인 파일이 있으면 아이콘에 초록색으로 띄운다.
 const DL_COLOR = '#2f9e64';
-let dlBadge = '';
+let dlBadge = ''; // 지금 띄운 글자. 배경이 잠들었다 깨어나도 지울 수 있게 session 저장소에도 둔다.
+const dlBadgeReady = chrome.storage.session.get('dlBadge').then(r => { dlBadge = r.dlBadge || ''; }).catch(() => {});
 async function downloadBadgeText() {
   const [{ hlsJobs = [] }, files] = await Promise.all([chrome.storage.session.get('hlsJobs'),
     chrome.downloads.search({ state: 'in_progress' }).catch(() => [])]);
+  watchJobs(hlsJobs.some(j => j.state === 'running'));
   const running = hlsJobs.find(j => j.state === 'running' && !j.live && j.total > 0);
   if (running) return `${Math.min(99, Math.floor(running.done / running.total * 100))}%`;
-  const busy = hlsJobs.some(j => j.state === 'running' || j.state === 'queued') || files.some(f => f.byExtensionId === chrome.runtime.id);
+  const busy = fetching.size > 0 || hlsJobs.some(j => j.state === 'running' || j.state === 'queued') || files.some(f => f.byExtensionId === chrome.runtime.id);
   return busy ? '↓' : '';
+}
+// 숨겨진 페이지가 도중에 죽으면 아무 소식도 오지 않는다. 받는 동안 20초마다 확인해 죽은 작업을 실패로 바꾼다 (배지도 따라 지워진다).
+let jobsWatch = null;
+function watchJobs(on) {
+  if (on && !jobsWatch) jobsWatch = setInterval(() => jobsNow().catch(() => {}), 20_000);
+  else if (!on && jobsWatch) { clearInterval(jobsWatch); jobsWatch = null; }
 }
 let dlBadgeTimer = null;
 function refreshDownloadBadge() {
@@ -226,14 +235,14 @@ function refreshDownloadBadge() {
   // 진행률 소식은 자주 오므로 0.7초에 한 번만 다시 칠한다
   dlBadgeTimer = setTimeout(async () => {
     dlBadgeTimer = null;
+    await dlBadgeReady;
     const text = await downloadBadgeText().catch(() => '');
     if (text === dlBadge) return;
-    const was = dlBadge;
     dlBadge = text;
-    applyGlobalBadge();
-    // 탭별 글자(파일 개수 등)를 띄운 탭은 탭별로 다시 칠한다. 시작·끝날 때는 모든 탭.
-    const tabs = !was || !text ? (await chrome.tabs.query({})).map(t => t.id) : Object.keys(await load()).map(Number);
-    for (const id of tabs) updateBadge(id);
+    chrome.storage.session.set({ dlBadge }).catch(() => {});
+    await applyGlobalBadge(); // 색이 바뀌는 시작·끝에는 모든 탭의 색도 함께 맞춘다
+    // 파일 개수를 따로 띄운 탭은 탭별로 글자를 다시 칠한다
+    for (const id of Object.keys(await load())) updateBadge(Number(id));
   }, 700);
 }
 chrome.storage.onChanged.addListener((changes, area) => { if (area === 'session' && changes.hlsJobs) refreshDownloadBadge(); });
@@ -247,6 +256,7 @@ function applyGlobalBadge() {
   newsBadgeQueue = newsBadgeQueue.then(async () => {
     const { screenRec } = await chrome.storage.session.get('screenRec');
     const { count } = await newsUnread();
+    await dlBadgeReady;
     const color = screenRec ? '#e5484d' : dlBadge ? DL_COLOR : count ? NEWS_COLOR : '#5f6368';
     await chrome.action.setBadgeBackgroundColor({ color });
     await chrome.action.setBadgeText({ text: screenRec ? 'REC' : dlBadge || (count ? 'N' : '') });
@@ -441,7 +451,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return buildName(msg.title, _sender.tab.url, ext);
       })
       .then(async filename => {
-        const id = await download(msg.url, filename);
+        const id = await download(msg.url, filename, _sender.tab?.incognito);
         // 서버가 곧바로 거절한 경우(403, 만료된 주소 등) 성공으로 답하지 않는다
         if (await failedEarly(id)) throw new Error('서버가 다운로드를 거절했습니다.');
         logSave({ kind: '원본 다운로드', title: msg.title, pageUrl: _sender.tab.url, filename, downloadId: id, thumb: msg.thumb, incognito: _sender.tab.incognito });
@@ -525,7 +535,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     Promise.all([streamTabsReady, jobsNow()]).then(([, jobs]) =>
       // 시크릿 창에서 더한 다운로드는 시크릿 창의 팝업에서만 보인다
       sendResponse({ any: streamTabs.has(msg.tabId), lists: streamTabs.get(msg.tabId)?.hls || [],
-        jobs: jobs.filter(j => !j.incognito || msg.incognito).map(({ urls, ...j }) => j) }));
+        jobs: jobs.filter(j => !j.incognito || msg.incognito).map(({ urls, ...j }) => j),
+        fetching: [...fetching].filter(f => !f.incognito || msg.incognito) }));
     return true;
   }
   // 팝업이 페이지 안에서 찾아낸 조각 목록 주소 (확장이 켜지기 전에 불러온 것 등)
@@ -565,7 +576,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg.type === 'hls-start') { hlsEnqueue(msg).then(sendResponse, e => sendResponse({ ok: false, error: e.message })); return true; }
   if (msg.type === 'hls-stop') { hlsStop(String(msg.id)).then(() => sendResponse({ ok: true })); return true; }
   if (msg.type === 'hls-cancel') { hlsCancel(String(msg.id)).then(() => sendResponse({ ok: true })); return true; }
-  if (msg.type === 'hls-clear') { hlsClear().then(() => sendResponse({ ok: true })); return true; }
+  if (msg.type === 'hls-clear') { hlsClear(msg.pageUrl).then(() => sendResponse({ ok: true })); return true; }
   if (msg.type === 'hls-host') { allowHost(msg.origin, msg.host, msg.job).then(r => sendResponse({ ok: !r.busy, busy: r.busy })); return true; }
   if (msg.type === 'hls-progress') { hlsProgress(msg); return; }
   if (msg.type === 'hls-done') { hlsDone(msg); return; }
@@ -575,7 +586,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (STREAM_EXT.test(path)) { sendResponse({ ok: false, error: '스트리밍 방식 영상이라 파일로 받을 수 없습니다.' }); return; }
     buildName(msg.title, msg.pageUrl, msg.ext, { suffix: msg.suffix }) // suffix: 한꺼번에 받을 때 붙이는 번호
       .then(async filename => {
-        const id = await download(msg.url, filename);
+        const id = await download(msg.url, filename, msg.incognito);
         // 서버가 곧바로 거절한 경우(403, 만료된 주소 등) 성공으로 답하지 않는다
         if (await failedEarly(id)) throw new Error('서버가 다운로드를 거절했습니다.');
         logSave({ kind: '원본 다운로드', title: msg.title, pageUrl: msg.pageUrl, filename, downloadId: id, thumb: msg.thumb, incognito: msg.incognito });
@@ -592,12 +603,16 @@ const isTikTokCdn = url => {
 };
 
 let fetchesInFlight = 0; // 숨겨진 페이지에서 받는 중인 틱톡 영상 수
+const fetching = new Set(); // 그 영상들 { url, fileName, incognito }: 아이콘·팝업의 "내려받는 중" 표시용
 const EXT_BLOB = `blob:chrome-extension://${chrome.runtime.id}/`;
 
-async function download(url, filename) {
+async function download(url, filename, incognito = false) {
   if (!isTikTokCdn(url)) return safeDownload(url, filename);
   // 틱톡: 다운로드 API 요청에는 Referer를 붙일 수 없어서, 숨겨진 페이지에서 받아 저장
   fetchesInFlight++;
+  const item = { url, fileName: filename, incognito: !!incognito };
+  fetching.add(item);
+  refreshDownloadBadge();
   try {
     await ensureOffscreen();
     const res = await chrome.runtime.sendMessage({ type: 'offscreen-fetch', url });
@@ -608,6 +623,8 @@ async function download(url, filename) {
     return id;
   } finally {
     fetchesInFlight--;
+    fetching.delete(item);
+    refreshDownloadBadge();
     maybeCloseOffscreen();
   }
 }
@@ -1338,9 +1355,9 @@ async function hlsCancel(id) {
   await jobsEdit(list => list.map(x => (x.id === id && ACTIVE.has(x.state) ? { ...x, state: 'canceled', endedAt: Date.now() } : x)));
   pump();
 }
-// 끝난 항목(저장함·실패·취소)을 목록에서 지운다. 파일은 그대로 남는다.
-function hlsClear() {
-  return jobsEdit(list => list.filter(j => ACTIVE.has(j.state)));
+// 끝난 항목(저장함·실패·취소)을 목록에서 지운다. 파일은 그대로 남는다. pageUrl을 주면 그 페이지에서 받은 것만.
+function hlsClear(pageUrl) {
+  return jobsEdit(list => list.filter(j => ACTIVE.has(j.state) || (pageUrl && j.pageUrl !== pageUrl)));
 }
 async function hlsProgress({ job, done, total, bytes, seconds, live, quality }) {
   let becameLive = false;
