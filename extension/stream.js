@@ -559,6 +559,10 @@ async function runJobInner(msg, report, job) {
     // 받을 것들을 시간순으로 늘어놓고, 앞에서부터 몇 개씩 미리 받아 두며 차례대로 합친다
     // 네트워크 문제로 끝내 받지 못한 조각이 생기면 거기서 멈추고, 그때까지 받은 것을 저장한다(일부 저장).
     // 멈추거나 끝날 때는 미리 받기 시작한 요청도 함께 그만둔다.
+    // 생방송은 다시 받을 수 없으므로 되도록 이어 간다: 서버에서 사라진 조각(404·410)은 건너뛰고, 잇달아 여러 개면 끝난 것으로 본다.
+    // 시각은 원래대로 두므로 그 자리만 비고 영상과 소리는 어긋나지 않는다.
+    let missRow = 0, missed = 0;
+    const carryDisc = new Set(); // 건너뛴 조각에 붙어 있던 이어 붙임 표시는 같은 입력의 다음 조각으로 넘긴다
     const process = async items => {
       const batch = new AbortController();
       tagSignal(batch.signal, '', '', signal);
@@ -574,11 +578,21 @@ async function runJobInner(msg, report, job) {
           let bytes;
           try { bytes = await inflight.shift(); } catch (e) {
             if (!(e instanceof NetError) || signal.aborted) throw e;
+            if (pres.live && !items[i].init && (e.status === 404 || e.status === 410) && ++missRow <= 5) {
+              missed++;
+              if (items[i].disc) carryDisc.add(items[i].src);
+              continue;
+            }
             job.netError = e; job.stopped = true;
             return;
           }
-          await feed.get(items[i].src)(bytes, items[i]);
-          if (!items[i].init) state.done++;
+          const it = !items[i].init && carryDisc.delete(items[i].src) ? { ...items[i], disc: true } : items[i];
+          try { await feed.get(it.src)(bytes, it); } catch (e) {
+            if (!(e instanceof FormatChange) || !pres.live || !writer.ready) throw e;
+            job.formatEnd = true; job.stopped = true;
+            return;
+          }
+          if (!it.init) { state.done++; missRow = 0; }
           if (sink.size > cap) throw new Error(`영상이 너무 커서(${fmtBytes(cap)} 초과) 더 받을 수 없습니다.`);
           tell();
         }
@@ -619,7 +633,7 @@ async function runJobInner(msg, report, job) {
         for (const x of st) {
           if (x.ended) continue;
           let pl;
-          if (first) pl = { segments: x.s.segments, target: x.target, ended: false };
+          if (first) pl = { segments: x.s.segments, target: x.target, ended: !x.s.live }; // 이미 끝난 목록이면 다시 읽지 않는다
           else {
             try { pl = parsePlaylist(await fetchRetry(x.s.live.url, { signal, text: true, fresh: true }), x.s.live.url); } catch (e) {
               if (!(e instanceof NetError)) throw e;
@@ -641,7 +655,7 @@ async function runJobInner(msg, report, job) {
         first = false;
         batch.sort(order);
         await process(batch); // 읽기에 실패한 목록이 있어도 이미 모은 조각은 담는다
-        if (job.netError) break;
+        if (job.netError || job.stopped) break;
         if (st.every(x => x.ended) || Date.now() - t0 > LIVE_MAX_MS) break;
         // 다음 조각이 올 때까지 기다린다 (정지를 누르면 바로 깬다)
         await Promise.race([wait(Math.max(1000, Math.min(...st.map(x => x.target)) * 500), signal), new Promise(r => { job.wake = r; })]);
@@ -654,9 +668,11 @@ async function runJobInner(msg, report, job) {
     // 일부만 저장된 이유를 알려 준다 (네트워크 문제, 형식이 다른 기간을 건너뜀)
     const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     const note = job.netError ? `연결 문제로 ${mmss(meta.seconds)}까지만 저장했습니다 (${job.netError.message})`
+      : job.formatEnd ? `방송의 화면 크기나 소리 형식이 바뀌어 ${mmss(meta.seconds)}까지만 저장했습니다`
+      : missed ? `서버에서 사라진 조각 ${missed}개는 빼고 저장했습니다`
       : sources.skipped > 1 ? '형식이 다른 구간(광고 등)은 빼고 저장했습니다' : '';
     return { url: res.url, size: res.size, seconds: Math.round(meta.seconds), quality, audioOnly: meta.audioOnly, kind: pres.kind,
-      partial: !!job.netError || (job.stopped && !pres.live), live: pres.live, note };
+      partial: !!job.netError || !!job.formatEnd || (job.stopped && !pres.live), live: pres.live, note };
   } catch (e) {
     await sink.abort();
     if (e?.name === 'QuotaExceededError') throw new Error('컴퓨터의 저장 공간이 부족해 더 받을 수 없습니다.');
@@ -706,6 +722,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // 취소·정지는 그 작업에만
   const mine = running.get(msg.job);
   if (msg.type === 'offscreen-hls-cancel') { mine?.ctl.abort(); sendResponse({ active: !!mine }); return; }
+  if (msg.type === 'offscreen-hls-alive') { sendResponse({ active: !!mine }); return; }
   if (msg.type === 'offscreen-hls-yield') { if (mine) { yielded.add(msg.job); mine.ctl.abort(); } return; }
   if (msg.type === 'offscreen-hls-stop') { if (mine) { mine.stopped = true; mine.wake?.(); } sendResponse({ active: !!mine }); return; }
   if (msg.type === 'offscreen-hls-probe') { probe(msg).then(sendResponse); return true; }
