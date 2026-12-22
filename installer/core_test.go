@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -80,11 +81,21 @@ func TestInstallRollsBack(t *testing.T) {
 	for _, n := range []string{"a.js", "b.js", "manifest.json"} {
 		os.WriteFile(filepath.Join(d, n), []byte("old"), 0o644)
 	}
-	os.MkdirAll(filepath.Join(d, "b.js.tonicold", "x"), 0o755) // b.js를 비켜 놓을 수 없는 상태
+	defer func() { rename = os.Rename }()
+	rename = func(from, to string) error { // b.js 차례에서 막힌다. 그 순간에도 모든 파일이 제자리에 있어야 한다 (PC가 꺼지는 경우)
+		if filepath.Base(to) != "b.js" {
+			return os.Rename(from, to)
+		}
+		for _, n := range []string{"a.js", "b.js", "manifest.json"} {
+			if _, err := os.Stat(filepath.Join(d, n)); err != nil {
+				t.Errorf("바꾸는 도중 %s 가 없다", n)
+			}
+		}
+		return errors.New("막힘")
+	}
 	if err := installZip(d, buf.Bytes()); err == nil {
 		t.Fatal("오류가 없다")
 	}
-	os.RemoveAll(filepath.Join(d, "b.js.tonicold"))
 	for _, n := range []string{"a.js", "b.js", "manifest.json"} {
 		if b, _ := os.ReadFile(filepath.Join(d, n)); string(b) != "old" {
 			t.Errorf("%s = %q", n, b)
