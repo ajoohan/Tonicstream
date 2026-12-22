@@ -223,10 +223,14 @@ func main() {
 	self := keepSelf(home)
 	if !res.Fresh {
 		shortcut(self, false)
+		bad := ""
+		if len(res.Failed) > 0 {
+			bad = "\n\n바꾸지 못한 폴더가 있습니다. 브라우저를 모두 닫고 다시 실행해 보세요.\n" + strings.Join(res.Failed, "\n")
+		}
 		if len(res.Updated) > 0 {
-			msgBox("Tonicstream을 "+res.Latest+" 버전으로 바꿨습니다.\n\n브라우저에서 Tonicstream 아이콘을 누르고 맨 위의 [지금 적용]을 눌러 주세요.\n(또는 브라우저를 껐다 켜기)", mbIconInfo)
+			msgBox("Tonicstream을 "+res.Latest+" 버전으로 바꿨습니다.\n\n브라우저에서 Tonicstream 아이콘을 누르고 맨 위의 [지금 적용]을 눌러 주세요.\n(또는 브라우저를 껐다 켜기)"+bad, mbIconInfo)
 		} else {
-			msgBox("이미 최신 버전("+res.Latest+")입니다.", mbIconInfo)
+			msgBox("이미 최신 버전("+res.Latest+")입니다."+bad, mbIconInfo)
 		}
 		return
 	}

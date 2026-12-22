@@ -600,7 +600,13 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
   function pageMeta() {
     const m = { author: '', published: '', caption: '', hashtags: [], views: 0, likes: 0 };
     const meta = sel => document.querySelector(sel)?.content || '';
-    const num = x => { const n = Number(String(x ?? '').replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0; };
+    // "1,234" → 1234, "12.5K"·"1.2M"·"3.4만" → 줄여 적은 단위까지 계산
+    const num = x => {
+      if (typeof x === 'number') return Number.isFinite(x) ? Math.round(x) : 0;
+      const s = String(x ?? ''), m = /(\d[\d.,]*)\s*([KkMm천만억])/.exec(s);
+      if (m) return Math.round(Number(m[1].replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.')) * { k: 1e3, m: 1e6, 천: 1e3, 만: 1e4, 억: 1e8 }[m[2].toLowerCase()]) || 0;
+      return Number(s.replace(/[^\d]/g, '')) || 0;
+    };
     // 피드형 사이트(틱톡·릴스·쇼츠)는 페이지를 새로 불러오지 않고 영상만 바꾼다. 그때 페이지에 들어 있는 정보는
     // 처음 연 영상의 것이므로, 지금 주소와 같은 영상의 정보일 때만 쓴다. (다른 영상의 계정·해시태그가 기록되지 않게)
     // 주소 비교: 경로와 영상을 가리키는 값(유튜브 ?v= 등)까지. 추적용 값(utm_ 등)은 뺀다.

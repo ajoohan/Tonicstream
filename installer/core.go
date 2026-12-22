@@ -274,6 +274,7 @@ type result struct {
 	Latest   string
 	Updated  []string // 새 버전으로 바꾼 폴더
 	UpToDate []string // 이미 최신이던 폴더
+	Failed   []string // 바꾸지 못한 폴더와 이유
 	Fresh    bool     // 브라우저에 불러온 폴더가 없어 새로 설치함
 	Folder   string   // 안내에 쓸 폴더 (처음 설치한 폴더 또는 찾은 첫 폴더)
 }
@@ -304,9 +305,14 @@ func run(userDataDirs []string, defaultDir string) (*result, error) {
 			}
 		}
 		if err := installZip(dir, zipData); err != nil {
-			return nil, err
+			// 한 폴더가 안 되어도 나머지는 계속 바꾼다
+			res.Failed = append(res.Failed, dir+"\n  "+err.Error())
+			continue
 		}
 		res.Updated = append(res.Updated, dir)
+	}
+	if len(res.Failed) == len(targets) {
+		return nil, errors.New(strings.Join(res.Failed, "\n"))
 	}
 	return res, nil
 }

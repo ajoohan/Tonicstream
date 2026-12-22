@@ -644,7 +644,8 @@ async function checkUpdate() {
       const s = await chrome.storage.session.get(['tabRec', 'screenRec', 'videoRecs', 'hlsJobs']);
       // 저장 중인 파일도 확장을 다시 켜면 끊기므로 함께 확인한다
       const saving = (await chrome.downloads.search({ state: 'in_progress' })).some(d => d.byExtensionId === chrome.runtime.id);
-      const busy = s.tabRec || s.screenRec || Object.values(s.videoRecs || {}).some(f => f?.length) || (s.hlsJobs || []).some(isActive) || saving;
+      const fetching = (await chrome.runtime.sendMessage({ type: 'get-stream', tabId: -1, incognito: true }).catch(() => null))?.fetching?.length > 0; // 틱톡처럼 저장 전에 받고 있는 것
+      const busy = s.tabRec || s.screenRec || Object.values(s.videoRecs || {}).some(f => f?.length) || (s.hlsJobs || []).some(isActive) || saving || fetching;
       if (busy) return say('녹화·스트리밍 받기·파일 저장이 끝난 뒤에 적용해 주세요.');
       chrome.runtime.reload();
     };

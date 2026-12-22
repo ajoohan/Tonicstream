@@ -1159,12 +1159,18 @@ async function jobsNow() {
   const jobs = await jobsEdit(async list => {
     if (hlsStarting || !list.some(j => j.state === 'running')) return;
     const doc = await chrome.offscreen.hasDocument();
-    const dead = list.filter(j => {
-      if (j.state !== 'running') return false;
+    const dead = [], alive = [];
+    for (const j of list) {
+      if (j.state !== 'running') continue;
       const silent = Date.now() - (j.beat || j.startedAt);
-      return (silent > 5000 && !doc) || silent >= HLS_SILENT_MS;
-    });
-    if (!dead.length) return;
+      if (silent > 5000 && !doc) dead.push(j);
+      else if (silent >= HLS_SILENT_MS) {
+        // PC가 절전에서 막 깨어난 경우에도 소식이 오래 끊긴 것처럼 보인다. 숨겨진 페이지에 직접 물어보고 답이 없을 때만 죽은 것으로 본다.
+        const r = await Promise.race([chrome.runtime.sendMessage({ type: 'offscreen-hls-alive', job: j.id }).catch(() => null), new Promise(res => setTimeout(() => res(null), 5000))]);
+        (r?.active ? alive : dead).push(j);
+      }
+    }
+    if (!dead.length) return alive.length ? list.map(j => (alive.includes(j) ? { ...j, beat: Date.now() } : j)) : undefined;
     for (const j of dead) chrome.runtime.sendMessage({ type: 'offscreen-hls-cancel', job: j.id }).catch(() => {});
     changed = true;
     return list.map(j => (dead.includes(j) ? failed(j, '받는 도중 멈췄습니다. 다시 시도해 주세요. 영상이 아주 크면 위의 녹화를 이용해 주세요.') : j));
@@ -1355,6 +1361,14 @@ async function hlsCancel(id) {
   await jobsEdit(list => list.map(x => (x.id === id && ACTIVE.has(x.state) ? { ...x, state: 'canceled', endedAt: Date.now() } : x)));
   pump();
 }
+// 다 받은 뒤 파일로 옮기는 저장이 실패하면(공간 부족, 저장 취소 등) "저장했습니다"로 남지 않게 고친다
+chrome.downloads.onChanged.addListener(d => {
+  if (d.state?.current !== 'interrupted') return;
+  const code = d.error?.current || '';
+  const why = code === 'USER_CANCELED' ? '파일 저장을 취소했습니다.' : code === 'FILE_NO_SPACE' ? '저장 공간이 부족해 파일로 저장하지 못했습니다.' : `파일로 저장하지 못했습니다.${code ? ` (${code})` : ''}`;
+  jobsEdit(list => (list.some(j => j.state === 'done' && j.downloadId === d.id)
+    ? list.map(j => (j.state === 'done' && j.downloadId === d.id ? { ...failed(j, why), downloadId: null } : j)) : undefined));
+});
 // 끝난 항목(저장함·실패·취소)을 목록에서 지운다. 파일은 그대로 남는다. pageUrl을 주면 그 페이지에서 받은 것만.
 function hlsClear(pageUrl) {
   return jobsEdit(list => list.filter(j => ACTIVE.has(j.state) || (pageUrl && j.pageUrl !== pageUrl)));

@@ -124,6 +124,8 @@ async function removeDisk(name) {
 // ── 여러 입력을 한 파일로 합치는 일꾼 ──
 // 입력(source)마다 초기화 정보와 조각을 넘겨받는다. 모든 입력의 초기화 정보와 첫 조각이 모이면
 // 합친 초기화 정보를 쓰고, 그다음부터는 받는 대로 조각의 트랙 번호·시각·순번을 고쳐 이어 쓴다.
+// 도중에 화면 크기·소리 형식이 바뀌어 이어 붙일 수 없는 경우. 생방송이면 그때까지 받은 것을 저장하는 데 쓴다.
+class FormatChange extends Error {}
 class Mp4Writer {
   constructor(sink, sourceNames) {
     this.sink = sink;
@@ -159,7 +161,7 @@ class Mp4Writer {
     const sig = tracks.map(t => t.sig).sort().join('|');
     if (src.tracks) {
       // 중간에 초기화 정보가 다시 오는 것은 흔하다(조각마다 붙는 경우). 형식이 그대로면 그냥 넘어간다.
-      if (sig !== src.sig) throw new Error('중간에 화면 크기나 소리 형식이 바뀌는 영상이라 한 파일로 합칠 수 없습니다. 위의 녹화를 이용해 주세요.');
+      if (sig !== src.sig) throw new FormatChange('중간에 화면 크기나 소리 형식이 바뀌는 영상이라 한 파일로 합칠 수 없습니다. 위의 녹화를 이용해 주세요.');
       return;
     }
     if (!tracks.length) throw new Error('영상 정보를 읽지 못했습니다.');
@@ -184,7 +186,7 @@ class Mp4Writer {
       this.heldBytes += unit.byteLength;
       const all = [...this.sources.values()].filter(s => !s.dropped);
       // 소리가 안 오는 등 한쪽이 끝내 준비되지 않으면 너무 많이 모으지 않고 있는 것만으로 시작한다
-      if (all.every(s => s.tracks && s.tracks.every(t => s.firstTimes?.has(t.id))) || this.heldBytes > 48 * 1024 ** 2) await this.start();
+      if (all.every(s => s.tracks && s.tracks.every(t => s.firstTimes?.has(t.id))) || this.heldBytes > 256 * 1024 ** 2) await this.start();
       return;
     }
     await this.writeFrag(src, unit);
