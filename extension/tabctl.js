@@ -17,11 +17,23 @@ function tick() {
   if (startedAt) $('#timer').textContent = `● ${fmt((Date.now() - startedAt) / 1000)}`;
 }
 
+let over = false;
 async function ended() {
+  if (over) return;
+  over = true;
   startedAt = null;
   document.title = 'Tonicstream';
   const { tabRecResult } = await chrome.storage.session.get('tabRecResult');
-  const saved = tabRecResult?.saved !== false;
+  let saved = tabRecResult?.saved !== false;
+  // 저장을 시작한 것만으로는 알 수 없다. 파일을 다 쓸 때까지 기다린 뒤 결과를 보여 준다 (이 창을 닫아도 저장은 계속된다).
+  if (saved && tabRecResult?.downloadId != null) {
+    $('#timer').textContent = '저장 중입니다…';
+    $('#timer').style.color = 'var(--fg)';
+    $('#stop').hidden = true;
+    let d;
+    while ((d = (await chrome.downloads.search({ id: tabRecResult.downloadId }).catch(() => []))[0])?.state === 'in_progress') await new Promise(r => setTimeout(r, 300));
+    if (d?.state === 'interrupted') { saved = false; $('#timer').style.color = ''; }
+  }
   $('#timer').textContent = saved ? '저장했습니다' : '저장하지 못했습니다';
   if (saved) $('#timer').style.color = 'var(--fg)';
   $('#stop').hidden = true;
