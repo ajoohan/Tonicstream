@@ -705,25 +705,31 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     waitingEnd.delete(msg.url);
     if (msg.ok) URL.revokeObjectURL(r.url); else keepRecorded(r, msg.reason);
   }
+  let keptHost = null, keptRoot = null;
   function keepRecorded(r, reason) {
     unsavedRecs.set(r.url, r);
-    const host = document.createElement('div');
-    host.dataset.tonicstreamToast = '';
-    host.style.cssText = `all:initial;position:fixed;top:${14 + (unsavedRecs.size - 1) * 96}px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(92vw,560px)`;
-    const root = host.attachShadow({ mode: 'closed' });
+    if (!keptHost) {
+      // 여러 개면 한 상자 안에 차례로 쌓는다. 맨 위의 "정지 후 저장" 바를 가리지 않게 그 아래에 둔다.
+      keptHost = document.createElement('div');
+      keptHost.dataset.tonicstreamToast = '';
+      keptHost.style.cssText = 'all:initial;position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(92vw,560px);max-height:calc(100vh - 90px);overflow:auto';
+      keptRoot = keptHost.attachShadow({ mode: 'closed' });
+    }
+    if (!keptHost.isConnected) (document.body || document.documentElement).appendChild(keptHost);
+    const root = document.createElement('div');
+    keptRoot.appendChild(root);
     root.innerHTML = `<style>
-      .b{padding:12px 16px;border-radius:12px;background:rgba(24,24,28,.96);color:#f0f0f4;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.35);
+      .b{margin-bottom:8px;padding:12px 16px;border-radius:12px;background:rgba(24,24,28,.96);color:#f0f0f4;border:1px solid rgba(255,255,255,.14);
         font:600 14px/1.45 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
       .r{display:flex;gap:8px;margin-top:8px}
       button{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;font-weight:700;background:#e5484d;color:#fff}
       button.x{background:rgba(255,255,255,.14)}
     </style><div class="b"><div class="t"></div><div class="r"><button class="s">다시 저장</button><button class="x">버리기</button></div></div>`;
     root.querySelector('.t').textContent = `${reason || '파일로 저장하지 못했습니다.'} 녹화한 내용은 아직 남아 있습니다. 이 페이지를 닫으면 사라집니다.`;
-    const done = () => { unsavedRecs.delete(r.url); host.remove(); };
+    const done = () => { unsavedRecs.delete(r.url); root.remove(); if (!unsavedRecs.size) keptHost.remove(); };
     root.querySelector('.s').onclick = () => { done(); saveRecorded(r); };
     const x = root.querySelector('.x');
     x.onclick = () => { if (x.dataset.sure) { done(); URL.revokeObjectURL(r.url); } else { x.dataset.sure = '1'; x.textContent = '정말 버리기'; } };
-    (document.body || document.documentElement).appendChild(host);
   }
 
   function stopRecording(id) {

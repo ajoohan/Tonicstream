@@ -668,6 +668,10 @@ async function checkUpdate() {
       const fetching = st?.fetching?.length > 0; // 틱톡처럼 저장 전에 받고 있는 것
       const busy = s.tabRec || s.screenRec || Object.values(s.videoRecs || {}).some(f => f?.length) || (s.hlsJobs || []).some(isActive) || saving || fetching;
       const recWin = await chrome.runtime.sendMessage({ type: 'screenrec-busy' }).catch(() => null);
+      // 시크릿 창의 녹화는 일반 창의 팝업에 보이지 않으므로 어디에서 정리할 수 있는지 알려 준다
+      if (!recWin?.unsaved && !tab?.incognito && st?.unsaved?.length && st.unsaved.every(u => u.incognito)) {
+        return say('시크릿 창에서 저장하지 못한 녹화가 있습니다. 시크릿 창에서 Tonicstream 아이콘을 눌러 다시 저장하거나 버려 주세요. 지금 적용하면 녹화한 내용이 사라집니다.');
+      }
       if (recWin?.unsaved || st?.unsavedAny) return say('저장하지 못한 녹화가 있습니다. 먼저 다시 저장하거나 버려 주세요. 지금 적용하면 녹화한 내용이 사라집니다.');
       if (busy || recWin?.busy) return say('녹화·스트리밍 받기·파일 저장이 끝난 뒤에 적용해 주세요.');
       chrome.runtime.reload();
