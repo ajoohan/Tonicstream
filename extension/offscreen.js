@@ -4,12 +4,28 @@
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!_sender.tab && msg.type === 'offscreen-revoke' && /^blob:/.test(msg.url || '')) { URL.revokeObjectURL(msg.url); return; }
   if (_sender.tab || msg.type !== 'offscreen-fetch') return;
-  fetch(msg.url, { credentials: 'include' })
-    .then(r => { if (!r.ok) throw new Error(`서버 응답 ${r.status}`); return r.blob(); })
+  fetchBlob(msg.url)
     .then(b => sendResponse({ ok: true, url: URL.createObjectURL(b) }))
     .catch(e => sendResponse({ ok: false, error: e.message }));
   return true;
 });
+
+// 60초 동안 아무 데이터도 오지 않으면 끊긴 것으로 보고 그만둔다 (끝없이 "받는 중"으로 남지 않게)
+const FETCH_IDLE_MS = 60_000;
+async function fetchBlob(url) {
+  const ctl = new AbortController();
+  let timer;
+  const alive = () => { clearTimeout(timer); timer = setTimeout(() => ctl.abort(), FETCH_IDLE_MS); };
+  alive();
+  try {
+    const r = await fetch(url, { credentials: 'include', signal: ctl.signal });
+    if (!r.ok) throw new Error(`서버 응답 ${r.status}`);
+    const watch = new TransformStream({ transform(chunk, c) { alive(); c.enqueue(chunk); } });
+    return await new Response(r.body.pipeThrough(watch), { headers: { 'content-type': r.headers.get('content-type') || 'video/mp4' } }).blob();
+  } catch (e) {
+    throw ctl.signal.aborted ? new Error('영상 서버의 응답이 끊겼습니다. 다시 시도해 주세요.') : e;
+  } finally { clearTimeout(timer); }
+}
 
 // ── 탭 전체 녹화 ──
 let tabRec = null; // { recorder }

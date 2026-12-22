@@ -226,37 +226,71 @@ func installZip(dir string, zipData []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	write := func(f *zip.File, r string) error {
+	// 1) 새 파일을 모두 임시 이름으로 먼저 쓴다. 하나라도 못 쓰면 지금 파일은 건드리지 않고 그만둔다.
+	type item struct{ rel, tmp, dest, bak string }
+	var items []item
+	defer func() {
+		for _, it := range items {
+			os.Remove(it.tmp)
+		}
+	}()
+	stage := func(f *zip.File, r string) error {
 		dest := filepath.Join(dir, filepath.FromSlash(r))
 		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 			return err
+		}
+		if st, err := os.Stat(dest); err == nil && st.IsDir() {
+			return errors.New("같은 이름의 폴더가 있습니다")
 		}
 		rc, err := f.Open()
 		if err != nil {
 			return err
 		}
 		defer rc.Close()
-		tmp := dest + ".tonicnew"
-		w, err := os.Create(tmp)
+		it := item{r, dest + ".tonicnew", dest, dest + ".tonicold"}
+		w, err := os.Create(it.tmp)
 		if err != nil {
 			return err
 		}
-		if _, err := io.Copy(w, rc); err != nil {
-			w.Close()
-			os.Remove(tmp)
-			return err
+		items = append(items, it)
+		_, err = io.Copy(w, rc)
+		if e := w.Close(); err == nil {
+			err = e
 		}
-		w.Close()
-		return os.Rename(tmp, dest)
+		return err
 	}
 	for _, f := range zr.File {
 		r, ok := safeRel(f.Name)
 		if !ok || f.FileInfo().IsDir() || f == manifest {
 			continue
 		}
-		if err := write(f, r); err != nil {
+		if err := stage(f, r); err != nil {
 			return fmt.Errorf("파일을 바꾸지 못했습니다 (%s): %v", r, err)
 		}
+	}
+	if err := stage(manifest, "manifest.json"); err != nil { // 맨 마지막에 바꾸도록 끝에 둔다
+		return fmt.Errorf("파일을 바꾸지 못했습니다 (manifest.json): %v", err)
+	}
+	// 2) 모두 준비됐으면 이름을 바꿔 끼운다. 도중에 막히면 이미 바꾼 것까지 옛 파일로 되돌린다 (새 것과 옛 것이 섞이지 않게).
+	for i, it := range items {
+		os.Remove(it.bak)
+		err := os.Rename(it.dest, it.bak)
+		if err == nil || os.IsNotExist(err) {
+			err = os.Rename(it.tmp, it.dest)
+		}
+		if err != nil {
+			for j := i; j >= 0; j-- {
+				if _, e := os.Stat(items[j].bak); e == nil {
+					os.Rename(items[j].bak, items[j].dest)
+				} else if j < i {
+					os.Remove(items[j].dest) // 전에는 없던 파일
+				}
+			}
+			return fmt.Errorf("파일을 바꾸지 못했습니다 (%s): %v", it.rel, err)
+		}
+	}
+	for _, it := range items {
+		os.Remove(it.bak)
 	}
 	for _, r := range old {
 		if keep[strings.ToLower(r)] {
@@ -267,7 +301,7 @@ func installZip(dir string, zipData []byte) error {
 			os.Remove(p)
 		}
 	}
-	return write(manifest, "manifest.json")
+	return nil
 }
 
 type result struct {

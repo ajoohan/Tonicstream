@@ -469,7 +469,11 @@ async function dashPresentation(m, signal) {
 async function decrypt(bytes, seg, keys, signal) {
   const k = seg.key;
   // 여러 조각을 한꺼번에 풀어도 열쇠는 한 번만 받도록, 받는 중인 작업(promise)을 넣어 둔다
-  if (!keys.has(k.uri)) keys.set(k.uri, fetchRetry(k.uri, { signal }).then(raw => crypto.subtle.importKey('raw', raw, 'AES-CBC', false, ['decrypt'])));
+  if (!keys.has(k.uri)) {
+    const p = fetchRetry(k.uri, { signal }).then(raw => crypto.subtle.importKey('raw', raw, 'AES-CBC', false, ['decrypt']));
+    keys.set(k.uri, p);
+    p.catch(() => { if (keys.get(k.uri) === p) keys.delete(k.uri); }); // 실패는 기억하지 않는다. 다음 조각이 다시 요청하게.
+  }
   const iv = new Uint8Array(16);
   if (k.iv) { const hex = k.iv.replace(/^0x/i, '').padStart(32, '0'); for (let i = 0; i < 16; i++) iv[i] = parseInt(hex.substr(i * 2, 2), 16); }
   else new DataView(iv.buffer).setUint32(12, seg.seq);
@@ -561,7 +565,9 @@ async function runJobInner(msg, report, job) {
     // 멈추거나 끝날 때는 미리 받기 시작한 요청도 함께 그만둔다.
     // 생방송은 다시 받을 수 없으므로 되도록 이어 간다: 서버에서 사라진 조각(404·410)은 건너뛰고, 잇달아 여러 개면 끝난 것으로 본다.
     // 시각은 원래대로 두므로 그 자리만 비고 영상과 소리는 어긋나지 않는다.
-    let missRow = 0, missed = 0;
+    // 연달아 빠진 수는 입력(영상·소리)마다 따로 센다. 함께 세면 소리만 오고 영상이 사라진 방송이 끝나지 않는다.
+    const missRow = new Map();
+    let missed = 0;
     const carryDisc = new Set(); // 건너뛴 조각에 붙어 있던 이어 붙임 표시는 같은 입력의 다음 조각으로 넘긴다
     const process = async items => {
       const batch = new AbortController();
@@ -578,7 +584,8 @@ async function runJobInner(msg, report, job) {
           let bytes;
           try { bytes = await inflight.shift(); } catch (e) {
             if (!(e instanceof NetError) || signal.aborted) throw e;
-            if (pres.live && !items[i].init && (e.status === 404 || e.status === 410) && ++missRow <= 5) {
+            if (pres.live && !items[i].init && (e.status === 404 || e.status === 410) && (missRow.get(items[i].src) || 0) < 5) {
+              missRow.set(items[i].src, (missRow.get(items[i].src) || 0) + 1);
               missed++;
               if (items[i].disc) carryDisc.add(items[i].src);
               continue;
@@ -592,7 +599,7 @@ async function runJobInner(msg, report, job) {
             job.formatEnd = true; job.stopped = true;
             return;
           }
-          if (!it.init) { state.done++; missRow = 0; }
+          if (!it.init) { state.done++; missRow.delete(it.src); }
           if (sink.size > cap) throw new Error(`영상이 너무 커서(${fmtBytes(cap)} 초과) 더 받을 수 없습니다.`);
           tell();
         }

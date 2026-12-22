@@ -760,11 +760,12 @@ function onTabRecEnded(msg) {
 async function finishTabRec({ url, filename }) {
   // 저장을 먼저 시작한 뒤 녹화 상태를 지워야, 그 사이 숨겨진 페이지가 닫혀 임시 파일이 사라지지 않는다
   const id = url ? await safeDownload(url, filename).catch(e => console.warn('탭 녹화 저장 실패', e)) : null;
+  if (id != null) offscreenBlobs.set(id, url); // 저장이 끝나면 숨겨진 페이지가 잡고 있는 녹화 데이터를 놓아 준다
   const { tabRec } = await chrome.storage.session.get('tabRec');
   // 녹화 정보를 모르면(이미 정리됨) 시크릿 창 여부도 알 수 없으므로 보관함에 남기지 않는다
   if (id != null && tabRec) logSave({ kind: '탭 녹화', title: tabRec.title, pageUrl: tabRec.pageUrl, filename, downloadId: id, thumb: tabRec.thumb, incognito: tabRec.incognito });
-  // 조절 창이 "저장했습니다 / 저장하지 못했습니다"를 바르게 보여주도록 결과를 남긴다
-  if (tabRec) await chrome.storage.session.set({ tabRecResult: { saved: id != null, at: Date.now() } });
+  // 조절 창이 "저장했습니다 / 저장하지 못했습니다"를 바르게 보여주도록 결과를 남긴다 (파일이 다 써졌는지는 조절 창이 다운로드 번호로 확인한다)
+  if (tabRec) await chrome.storage.session.set({ tabRecResult: { saved: id != null, downloadId: id ?? null, at: Date.now() } });
   await chrome.storage.session.remove('tabRec');
   if (tabRec) updateBadge(tabRec.tabId);
   maybeCloseOffscreen();

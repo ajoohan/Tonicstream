@@ -80,6 +80,8 @@ async function begin() {
   }
 
   const [video] = display.getVideoTracks();
+  // 시크릿 창에서 시작했는지는 녹화를 시작할 때 정해 둔다 (끝날 때 읽으면 그 사이 값이 바뀔 수 있다)
+  const incognito = !!(await chrome.storage.session.get('screenRecIncognito')).screenRecIncognito;
   // 3초 카운트다운 (그 사이 공유를 끊으면 취소)
   if ($('#countdown').checked) {
     show('counting');
@@ -87,18 +89,23 @@ async function begin() {
       $('#count').textContent = n;
       await new Promise(r => setTimeout(r, 1000));
     }
-    if (video.readyState !== 'live') {
-      [display, mic].forEach(s => s?.getTracks().forEach(t => t.stop()));
-      show('idle');
-      return;
-    }
+  }
+  // 세는 동안이나 마이크 권한을 묻는 동안 공유가 끝났으면 시작하지 않는다. 여기부터 녹화 시작까지는 기다리는 곳이 없어야 한다.
+  if (video.readyState !== 'live') {
+    [display, mic].forEach(s => s?.getTracks().forEach(t => t.stop()));
+    show('idle');
+    say('화면 공유가 끝나 녹화를 시작하지 않았습니다.');
+    return;
   }
   let audio, audioCtx, stream, mimeType, recorder;
+  const chunks = [];
   try {
     ({ tracks: audio, audioCtx } = mixAudio([...display.getAudioTracks(), ...(mic?.getAudioTracks() || [])]));
     stream = new MediaStream([video, ...audio]);
     mimeType = MIME_CANDIDATES.find(t => MediaRecorder.isTypeSupported(t)) || '';
     recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: q.bits });
+    recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
+    recorder.start(1000);
   } catch (e) {
     // 준비 도중 실패하면 화면 공유와 마이크를 풀고 처음 화면으로 돌아간다
     [display, mic].forEach(s => s?.getTracks().forEach(t => t.stop()));
@@ -107,17 +114,12 @@ async function begin() {
     say(`녹화를 시작하지 못했습니다: ${e.message}`);
     return;
   }
-  const chunks = [];
   const name = fileName();
-  recorder.ondataavailable = e => e.data.size && chunks.push(e.data);
   const thumbP = grabThumb(display);
-  // 시크릿 창에서 시작했는지는 녹화를 시작할 때 정해 둔다 (끝날 때 읽으면 그 사이 값이 바뀔 수 있다)
-  const incognito = !!(await chrome.storage.session.get('screenRecIncognito')).screenRecIncognito;
   recorder.onstop = () => finish(chunks, recorder.mimeType || mimeType || 'video/webm', name, thumbP, incognito);
   recorder.onerror = () => recorder.state !== 'inactive' && recorder.stop();
   // 브라우저의 "공유 중지"를 누르거나 녹화하던 창이 닫히면 자동 저장
   video.addEventListener('ended', stop);
-  recorder.start(1000);
 
   const startedAt = Date.now();
   // 일시정지한 시간은 녹화 시간에서 뺀다
@@ -225,41 +227,54 @@ async function grabThumb(stream) {
   } catch { return ''; }
 }
 
+let saving = false;
+let unsaved = null; // 저장하지 못한 녹화 { url, name, ext, thumb, incognito }. "다시 저장"할 수 있게 버리지 않고 둔다.
 async function finish(chunks, type, name, thumbP, incognito) {
+  saving = chunks.length > 0; // 맨 먼저: 저장이 끝날 때까지 창을 닫으면 경고가 나오게
   cleanup();
   if (myWindowId != null) chrome.windows.update(myWindowId, { state: 'normal', focused: true, ...SMALL }).catch(() => {});
-  if (!chunks.length) { show('idle'); say('녹화된 내용이 없습니다.'); return; }
-  const ext = type.includes('mp4') ? 'mp4' : 'webm';
-  const url = URL.createObjectURL(new Blob(chunks, { type }));
-  try {
-    // 저장이 끝날 때까지 이 창이 열려 있어야 임시 주소(blob)가 유지된다
-    // 이름에 이미 날짜가 있으므로 저장 폴더 설정만 적용
-    const filename = await buildName(name, '', ext, { plain: true });
-    const downloadId = await safeDownload(url, filename);
-    chrome.runtime.sendMessage({ type: 'log-save', entry: { kind: '화면 녹화', title: name, pageUrl: '', filename, downloadId, thumb: await thumbP, incognito } }).catch(() => {});
-    // 긴 녹화는 파일을 쓰는 데 시간이 걸린다. 다 쓸 때까지 창을 닫지 못하게 한다 (닫으면 임시 파일이 사라져 저장이 끊긴다)
-    saving = true;
-    $('#saved').textContent = '저장 중입니다… 창을 닫지 마세요.';
-    $('#again').disabled = $('#close').disabled = true;
-    show('done');
-    const state = await waitDownload(downloadId);
-    $('#saved').textContent = state === 'complete' ? `저장했습니다: ${name}.${ext}` : '저장하지 못했습니다. 다시 녹화해 주세요.';
-  } catch (e) {
-    $('#saved').textContent = `저장하지 못했습니다: ${e.message}`;
-  }
   // 이 창을 일반 창에서 다시 쓰는 경우 시크릿 표시가 남아 있지 않게 되돌린다 (다음 녹화가 보관함에서 빠지지 않게)
   chrome.storage.session.set({ screenRecIncognito: false });
-  URL.revokeObjectURL(url); // 저장이 끝났으니 녹화 데이터를 메모리에서 놓아 준다 ("다시 녹화"를 반복해도 쌓이지 않게)
-  saving = false;
-  $('#again').disabled = $('#close').disabled = false;
-  show('done');
+  if (!chunks.length) { show('idle'); say('녹화된 내용이 없습니다.'); return; }
+  // 미리보기는 화면이 한 번도 그려지지 않으면(최소화한 창 등) 끝내 나오지 않을 수 있어 잠깐만 기다린다
+  const thumb = Promise.race([thumbP, new Promise(r => setTimeout(() => r(''), 1500))]);
+  await saveRecording({ url: URL.createObjectURL(new Blob(chunks, { type })), name, ext: type.includes('mp4') ? 'mp4' : 'webm', thumb, incognito });
 }
 
-let saving = false;
+async function saveRecording(r) {
+  saving = true;
+  unsaved = r;
+  // 긴 녹화는 파일을 쓰는 데 시간이 걸린다. 다 쓸 때까지 창을 닫지 못하게 한다 (닫으면 임시 파일이 사라져 저장이 끊긴다)
+  $('#saved').textContent = '저장 중입니다… 창을 닫지 마세요.';
+  $('#resave').hidden = true;
+  $('#again').disabled = $('#close').disabled = true;
+  show('done');
+  let why = '';
+  try {
+    // 이름에 이미 날짜가 있으므로 저장 폴더 설정만 적용
+    const filename = await buildName(r.name, '', r.ext, { plain: true });
+    const downloadId = await safeDownload(r.url, filename);
+    r.thumb.then(thumb => chrome.runtime.sendMessage({ type: 'log-save', entry: { kind: '화면 녹화', title: r.name, pageUrl: '', filename, downloadId, thumb, incognito: r.incognito } })).catch(() => {});
+    const d = await waitDownload(downloadId);
+    if (d?.state === 'complete') unsaved = null;
+    else why = d?.error === 'FILE_NO_SPACE' ? '저장 공간이 부족합니다. 공간을 비운 뒤 ' : '';
+  } catch (e) { why = `${e.message} `; }
+  if (unsaved) {
+    $('#saved').textContent = `저장하지 못했습니다. ${why}[다시 저장]을 눌러 주세요. 이 창을 닫으면 녹화한 내용이 사라집니다.`;
+  } else {
+    $('#saved').textContent = `저장했습니다: ${r.name}.${r.ext}`;
+    URL.revokeObjectURL(r.url); // 저장이 끝났으니 녹화 데이터를 메모리에서 놓아 준다 ("다시 녹화"를 반복해도 쌓이지 않게)
+  }
+  $('#resave').hidden = !unsaved;
+  $('#again').classList.toggle('primary', !unsaved);
+  saving = false;
+  $('#again').disabled = $('#close').disabled = false;
+}
+
 async function waitDownload(id) {
   for (;;) {
     const [d] = await chrome.downloads.search({ id });
-    if (!d || d.state !== 'in_progress') return d?.state || 'interrupted';
+    if (!d || d.state !== 'in_progress') return d;
     await new Promise(r => setTimeout(r, 300));
   }
 }
@@ -271,11 +286,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // 녹화 도중 창을 닫으면 상태 표시만 정리 (녹화 내용은 저장되지 않음)
 addEventListener('pagehide', () => { if (rec) cleanup(); });
-addEventListener('beforeunload', e => { if (rec || saving) e.preventDefault(); });
+addEventListener('beforeunload', e => { if (rec || saving || unsaved) e.preventDefault(); });
 
 $('#start').onclick = start;
 $('#stop').onclick = stop;
 $('#pause').onclick = togglePause;
 $('#cam').onclick = toggleCam;
-$('#again').onclick = () => { resize(BIG); show('idle'); say(''); };
+$('#resave').onclick = () => { if (unsaved && !saving) saveRecording(unsaved); };
+$('#again').onclick = () => {
+  if (unsaved) {
+    if (!confirm('저장하지 못한 녹화가 있습니다. 버리고 다시 녹화할까요?')) return;
+    URL.revokeObjectURL(unsaved.url); unsaved = null;
+  }
+  resize(BIG); show('idle'); say('');
+};
 $('#close').onclick = () => window.close();
