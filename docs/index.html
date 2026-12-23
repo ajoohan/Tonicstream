@@ -30,108 +30,166 @@
 <style>
 :root {
   color-scheme: dark;
-  --bg: #0d0d10; --surface: #16161a; --fg: #ededf1; --muted: #a1a1ac; --line: #24242b; --accent: #ff5a5f;
+  --bg: #0d0d10; --surface: #16161a; --raised: #1d1d22; --fg: #ededf1; --muted: #a1a1ac; --line: #26262d; --accent: #ff5a5f; --fill: #d93a40;
+  --ease: cubic-bezier(.2, .7, .2, 1);
 }
 * { box-sizing: border-box; }
-html { overflow-x: hidden; }
+html { overflow-x: hidden; scroll-behavior: smooth; scroll-padding-top: 88px; }
 body {
-  margin: 0; background: var(--bg); color: var(--fg); overflow-x: hidden;
-  font: 16px/1.6 "Pretendard Variable", Pretendard, -apple-system, system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
+  margin: 0; background: var(--bg); color: var(--fg); overflow-x: clip;
+  font: 16px/1.65 "Pretendard Variable", Pretendard, -apple-system, system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
   word-break: keep-all; -webkit-font-smoothing: antialiased;
 }
-a { color: inherit; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 0 20px; }
-.narrow { max-width: 880px; }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-inline: 28px; }
+.skip { position: absolute; left: 16px; top: -60px; z-index: 20; background: #fff; color: #111; padding: 10px 16px; border-radius: 8px; }
+.skip:focus { top: 12px; }
 
-nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; text-decoration: none; min-height: 44px; }
+/* ---------- 위쪽 메뉴 ---------- */
+nav { position: sticky; top: 0; z-index: 10; background: rgba(13,13,16,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; }
+.logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; text-decoration: none; min-height: 44px; }
 .logo img { width: 26px; height: 26px; }
-.nav-btn { font-size: 15px; font-weight: 600; text-decoration: none; padding: 10px 14px; min-height: 44px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; }
-.nav-btn:hover { border-color: #3a3a44; }
+.menu { display: flex; gap: 4px; margin-right: -12px; }
+.menu a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: 15px; font-weight: 500; color: var(--muted); text-decoration: none; transition: color .2s; }
+.menu a:hover { color: var(--fg); }
 
-.btn { display: inline-block; padding: 14px 26px; border-radius: 12px; font-weight: 600; text-decoration: none; background: var(--accent); color: #fff; box-shadow: 0 8px 30px -8px rgba(255,90,95,.6); }
-.btn:hover { filter: brightness(1.08); }
+.btn { display: inline-flex; align-items: center; min-height: 56px; padding: 0 28px; border-radius: 12px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; text-decoration: none;
+  background: var(--fill); color: #fff; transition: background .2s, transform .2s var(--ease); }
+.btn:hover { background: #e5484d; transform: translateY(-2px); }
+.btn:active { transform: scale(.98); }
 
-.hero { text-align: center; padding-block: 88px 56px; position: relative; }
-.hero::before { content: ""; position: absolute; inset: -80px 0 auto; height: 520px; z-index: -1;
-  background: radial-gradient(600px 300px at 50% 30%, rgba(255,90,95,.18), transparent 70%); }
-h1 { font-size: clamp(38px, 7vw, 64px); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 20px; }
+/* ---------- 첫 화면 ---------- */
+.hero { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 64px; align-items: center; padding-block: 48px 104px; }
+h1 { font-size: clamp(42px, 6.1vw, 80px); font-weight: 800; line-height: 1.12; letter-spacing: -.045em; margin: 0 0 24px; }
 h1 em { font-style: normal; color: var(--accent); }
-.lead { font-size: 20px; color: var(--muted); margin: 0 0 36px; }
-.meta { font-size: 14px; color: var(--muted); margin-top: 16px; }
+.lead { font-size: 20px; line-height: 1.6; color: #c4c4cd; margin: 0 0 40px; max-width: 24em; text-wrap: pretty; }
+.meta { font-size: 14.5px; color: var(--muted); margin: 18px 0 0; }
+.meta + .meta { margin-top: 4px; font-variant-numeric: tabular-nums; }
 
-/* ---------- product film ---------- */
-.reel { margin: 0 auto 120px; max-width: 1080px; position: relative; }
-#reel-toggle { position: absolute; right: 14px; bottom: 14px; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.18);
-  background: rgba(13,13,16,.72); color: #fff; font-size: 13px; cursor: pointer; display: grid; place-items: center; backdrop-filter: blur(6px); }
-#reel-toggle:hover { background: rgba(13,13,16,.9); }
-#reel-toggle:focus-visible, .btn:focus-visible, .nav-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.reel video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 18px; border: 1px solid #2c2c34;
-  background: #0d0d10; box-shadow: 0 0 0 1px rgba(255,255,255,.03), 0 40px 120px rgba(0,0,0,.6), 0 0 160px rgba(255,90,95,.10); }
-@media (max-width: 720px) { .reel video { border-radius: 14px; aspect-ratio: 4 / 5; } .reel { max-width: 480px; } }
+/* 저장되는 영상들: 하나씩 녹화 틀이 잡히고 저장 표시가 붙는다 */
+.wall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.wall > div { display: grid; gap: 14px; align-content: start; }
+.wall > div:nth-child(1) { padding-top: 56px; }
+.wall > div:nth-child(3) { padding-top: 24px; }
+.shot { position: relative; margin: 0; border-radius: 14px; overflow: hidden; background: var(--surface); }
+.shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease), filter .5s; }
+.r34 { aspect-ratio: 3 / 4; } .r916 { aspect-ratio: 9 / 16; } .r43 { aspect-ratio: 4 / 3; }
+.shot figcaption { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 700; line-height: 1.5; background: rgba(13,13,16,.82); color: #fff; transition: opacity .35s, transform .35s var(--ease); }
+.shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 3px solid var(--accent); opacity: 0; transition: opacity .25s; }
+.shot::before { content: ""; position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 5px; background: var(--accent); transform: scaleX(0); transform-origin: left; }
+.shot.wait img { filter: brightness(.42) saturate(.6); }
+.shot.wait figcaption, .shot.rec figcaption { opacity: 0; transform: translateY(6px); }
+.shot.rec img { transform: scale(1.05); }
+.shot.rec::after { opacity: 1; }
+.shot.rec::before { transform: scaleX(1); transition: transform .8s linear; }
 
-/* ---------- how (상황별 사용법) ---------- */
-.how { padding-bottom: 24px; }
-.how > h2 { margin: 0 0 10px; }
-.how > .sub { text-align: center; color: var(--muted); margin: 0 0 56px; }
-.step { display: grid; grid-template-columns: 5fr 7fr; gap: 48px; align-items: center; margin-bottom: 88px; }
-.step.flip { grid-template-columns: 7fr 5fr; }
+/* ---------- 소개 영상 ---------- */
+.reel { margin: 0 auto; position: relative; }
+.reel video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 22px; background: var(--surface); }
+#reel-toggle { position: absolute; right: 18px; bottom: 18px; width: 48px; height: 48px; border-radius: 50%; border: 0;
+  background: rgba(13,13,16,.78); color: #fff; font-size: 13px; cursor: pointer; display: grid; place-items: center; transition: background .2s, transform .2s var(--ease); }
+#reel-toggle:hover { background: #000; }
+#reel-toggle:active { transform: scale(.94); }
+#reel-toggle:focus-visible { border-radius: 50%; }
+
+/* ---------- 상황별 사용법 ---------- */
+h2 { font-size: clamp(30px, 4.2vw, 50px); font-weight: 800; line-height: 1.2; letter-spacing: -.035em; margin: 0; text-wrap: balance; }
+.sub { font-size: 18px; color: var(--muted); margin: 16px 0 0; max-width: 34em; text-wrap: pretty; }
+.how { padding-block: 152px 40px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 112px 40px; }
+.how > header { grid-column: 1 / -1; margin-bottom: -40px; }
+.step { min-width: 0; }
+.step.wide { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 56px; align-items: center; }
+.step.flip { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
 .step.flip .txt { order: 2; }
-.step video { width: 100%; height: auto; display: block; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); }
-.step .n { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; background: rgba(255,90,95,.12); color: var(--accent); font-weight: 700; margin-bottom: 12px; }
-.step h3 { margin: 0 0 6px; font-size: 24px; letter-spacing: -.02em; }
-.step .when { margin: 0 0 18px; color: var(--muted); }
-.step ol { margin: 0; padding: 0; list-style: none; counter-reset: k; }
-.step li { counter-increment: k; position: relative; padding: 0 0 10px 26px; font-size: 16px; }
-.step li::before { content: counter(k); position: absolute; left: 0; top: 3px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid #3a3a44; font-size: 11px; display: grid; place-items: center; color: var(--muted); }
-.step b { font-weight: 600; }
-@media (max-width: 860px) {
-  .step, .step.flip { grid-template-columns: 1fr; gap: 20px; margin-bottom: 64px; }
-  .step.flip .txt { order: 0; }
-}
-@media (max-width: 720px) { .hero { padding-block: 64px 40px; } .lead { font-size: 18px; } .reel { margin-bottom: 80px; } }
+.step.full { grid-column: 1 / -1; }
+.step video { width: 100%; height: auto; display: block; border-radius: 18px; background: var(--surface); }
+.step:not(.wide) { display: flex; flex-direction: column; gap: 28px; }
+.step:not(.wide) video { order: -1; }
+.step.full .txt { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 0 56px; }
+.step.full .txt ol { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+.step h3 { margin: 0 0 8px; font-size: clamp(24px, 2.5vw, 32px); font-weight: 700; line-height: 1.3; letter-spacing: -.03em; }
+.step .when { margin: 0; color: var(--muted); font-size: 17px; text-wrap: pretty; }
+.step ol { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: k; }
+.step li { counter-increment: k; position: relative; padding: 12px 0 12px 26px; border-top: 1px solid var(--line); line-height: 1.6; }
+.step li::before { content: counter(k); position: absolute; left: 0; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+.step b { font-weight: 700; color: #fff; }
 
-/* ---------- 설치·업데이트 단계 카드 ---------- */
-.guide { padding-block: 72px; }
-h2 { font-size: clamp(26px, 4vw, 34px); letter-spacing: -.02em; margin: 0 0 36px; text-align: center; }
-h2 small { display: block; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--muted); margin-top: 10px; }
-.gsteps { list-style: none; margin: 0 auto; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; max-width: 960px; }
-.gstep { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; display: flex; flex-direction: column; }
-.gstep video { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 644; background: #0d0d10; border-bottom: 1px solid var(--line); }
-.gtxt { display: flex; gap: 12px; padding: 18px 18px 20px; }
-.gtxt .n { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; background: rgba(255,90,95,.12); color: var(--accent); font-weight: 700; font-size: 15px; }
-.gtxt h3 { margin: 2px 0 6px; font-size: 17px; letter-spacing: -.01em; }
-.gtxt p { margin: 0; color: var(--muted); font-size: 15px; line-height: 1.55; }
+/* ---------- 설치·업데이트 ---------- */
+.guide { padding-block: 128px 0; display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 9fr); gap: 56px; align-items: start; }
+.guide + .guide { padding-block: 112px 144px; }
+.guide > header { position: sticky; top: 104px; }
+.gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 28px; }
+.gstep video { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 644; border-radius: 14px; background: var(--surface); }
+.gtxt { display: grid; grid-template-columns: auto 1fr; gap: 16px; padding-top: 18px; }
+.gtxt .n { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
+.gtxt h3 { margin: 3px 0 8px; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; }
+.gtxt p { margin: 0; color: #b4b4be; font-size: 15.5px; line-height: 1.65; }
 .gtxt b { color: var(--fg); font-weight: 600; }
-.gmore { max-width: 960px; margin: 24px auto 0; border: 1px solid var(--line); border-radius: 12px; padding: 0 18px; color: var(--muted); font-size: 15px; }
-.gmore summary { cursor: pointer; padding: 14px 0; min-height: 44px; font-weight: 600; color: var(--fg); }
-.gmore summary:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 6px; }
-.gmore ul { margin: 0; padding: 0 0 16px 18px; } .gmore li { margin-bottom: 8px; } .gmore b { color: var(--fg); font-weight: 600; }
-@media (max-width: 560px) { .gsteps { grid-template-columns: 1fr; } .guide { padding-block: 56px; } }
-code { font: 15px ui-monospace, monospace; color: var(--fg); }
+.gmore { grid-column: 2; background: var(--surface); border-radius: 14px; padding: 0 24px; color: #b4b4be; font-size: 15px; }
+.gmore summary { cursor: pointer; padding: 18px 0; min-height: 44px; font-size: 16px; font-weight: 600; color: var(--fg); }
+.gmore ul { margin: 0; padding: 0 0 20px 18px; } .gmore li { margin-bottom: 10px; } .gmore b { color: var(--fg); font-weight: 600; }
+code { font: .92em ui-monospace, Consolas, monospace; color: var(--fg); background: var(--raised); border-radius: 5px; padding: 1px 6px; overflow-wrap: anywhere; }
 
-footer { border-top: 1px solid var(--line); padding: 28px 0 40px; color: var(--muted); font-size: 14px; }
-footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+footer { border-top: 1px solid var(--line); padding: 32px 0 48px; color: var(--muted); font-size: 14.5px; }
+footer .wrap { display: flex; align-items: center; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; }
 footer a { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
+footer a:hover { color: var(--fg); }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+@media (max-width: 960px) {
+  .hero { grid-template-columns: 1fr; gap: 48px; padding-block: 40px 72px; }
+  .wall { max-width: 560px; }
+  .step.wide, .step.flip { grid-template-columns: 1fr; gap: 24px; }
+  .step.wide video { order: -1; }
+  .step.flip .txt { order: 0; }
+  .step.full .txt { display: block; } .step.full .txt ol { margin-top: 22px; }
+  .how { padding-top: 104px; gap: 80px 28px; }
+  .guide, .guide + .guide { grid-template-columns: 1fr; gap: 32px; padding-block: 104px 0; }
+  .guide + .guide { padding-bottom: 96px; }
+  .guide > header { position: static; }
+  .gmore { grid-column: 1; }
+}
+@media (max-width: 720px) {
+  .wrap { padding-inline: 20px; }
+  .lead { font-size: 18px; margin-bottom: 32px; } .sub { font-size: 17px; }
+  .wall, .wall > div { gap: 10px; }
+  .wall > div:nth-child(1) { padding-top: 32px; } .wall > div:nth-child(3) { padding-top: 14px; }
+  .shot { border-radius: 11px; }
+  .how { grid-template-columns: minmax(0, 1fr); }
+  .reel { max-width: 480px; } .reel video { aspect-ratio: 4 / 5; border-radius: 16px; }
+  .step video { border-radius: 12px; }
+  .menu a { padding: 0 9px; }
+}
+@media (max-width: 560px) { .gsteps { grid-template-columns: 1fr; gap: 40px; } }
+
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
 
-<nav>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<nav aria-label="페이지 메뉴">
   <div class="wrap">
     <a class="logo" href="./"><img src="assets/icon128.png" alt="">Tonicstream</a>
+    <div class="menu"><a href="#how">사용법</a><a href="#install">설치</a><a href="#update">업데이트</a></div>
   </div>
 </nav>
 
-<main>
-  <section class="hero wrap narrow">
+<main id="main">
+  <section class="hero wrap">
+    <div>
     <h1>보고 있는 영상,<br><em>MP4</em>로 저장.</h1>
     <p class="lead">쇼츠 · 릴스 · 틱톡부터 화면 녹화까지, 클릭 한 번이면 끝.</p>
     <a class="btn" href="Tonicstream-Setup.exe" download>설치 프로그램 받기 (Windows)</a>
     <p class="meta"><a href="tonicstream-extension.zip" download>ZIP으로 받기</a> · Mac 등 Windows가 아닌 PC</p>
-    <p class="meta">Edge · Chrome 확장 프로그램 · v0.16.8</p>
+    <p class="meta">Edge · Chrome 확장 프로그램 · v0.16.9</p>
+    </div>
+    <div class="wall" id="wall" aria-hidden="true">
+      <div><figure class="shot r34"><img src="assets/hero/kitchen.webp" width="345" height="460" alt=""><figcaption>MP4</figcaption></figure><figure class="shot r34"><img src="assets/hero/runner.webp" width="530" height="700" alt=""><figcaption>MP4</figcaption></figure></div>
+      <div><figure class="shot r916"><img src="assets/hero/trench.webp" width="540" height="960" alt=""><figcaption>MP4</figcaption></figure><figure class="shot r43"><img src="assets/hero/coast.webp" width="312" height="234" alt=""><figcaption>MP4</figcaption></figure></div>
+      <div><figure class="shot r34"><img src="assets/hero/latte.webp" width="580" height="773" alt=""><figcaption>MP4</figcaption></figure><figure class="shot r34"><img src="assets/hero/serum.webp" width="306" height="408" alt=""><figcaption>PNG</figcaption></figure></div>
+    </div>
   </section>
 
   <section class="wrap">
@@ -157,42 +215,44 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
           if (mq.addEventListener) mq.addEventListener('change', pick); else if (mq.addListener) mq.addListener(pick);
         })();
       </script>
-      <noscript><style>#reel, #reel-toggle { display: none; }</style><img src="assets/promo-poster.jpg" alt="Tonicstream 기능 소개" style="width:100%;border-radius:18px"></noscript>
+      <noscript><style>#reel, #reel-toggle { display: none; }</style><img src="assets/promo-poster.jpg" alt="Tonicstream 기능 소개" style="width:100%;border-radius:22px"></noscript>
       <button id="reel-toggle" type="button" aria-label="영상 일시정지">❚❚</button>
     </figure>
   </section>
 
-  <section class="how wrap" aria-labelledby="how-title">
-    <h2 id="how-title">상황별로 이렇게 쓰세요</h2>
-    <p class="sub">모두 영상 페이지에서 툴바의 Tonicstream 아이콘을 눌러 시작합니다.</p>
-    <article class="step">
-      <div class="txt"><span class="n">1</span><h3>영상 녹화</h3><p class="when">쇼츠·릴스·틱톡을 보다가 “이거 저장해 두자” 싶을 때</p><ol><li>영상 페이지에서 툴바의 Tonicstream 아이콘(또는 <b>Alt+Shift+V</b>)</li><li><b>처음부터 끝까지 녹화</b>를 누르면 처음으로 돌아가 끝까지 녹화하고 저장</li><li>녹화하는 동안 페이지 위의 정지 바로 언제든 멈추고 저장</li></ol></div>
+  <section class="how wrap" id="how" aria-labelledby="how-title">
+    <header>
+      <h2 id="how-title">상황별로 이렇게 쓰세요</h2>
+      <p class="sub">모두 영상 페이지에서 툴바의 Tonicstream 아이콘을 눌러 시작합니다.</p>
+    </header>
+    <article class="step wide">
+      <div class="txt"><h3>영상 녹화</h3><p class="when">쇼츠·릴스·틱톡을 보다가 “이거 저장해 두자” 싶을 때</p><ol><li>영상 페이지에서 툴바의 Tonicstream 아이콘(또는 <b>Alt+Shift+V</b>)</li><li><b>처음부터 끝까지 녹화</b>를 누르면 처음으로 돌아가 끝까지 녹화하고 저장</li><li>녹화하는 동안 페이지 위의 정지 바로 언제든 멈추고 저장</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/rec.webp" width="1400" height="952" aria-label="처음부터 끝까지 녹화를 누르면 영상 위에 녹화 중 바가 뜨고, 정지 후 저장을 누르면 MP4로 저장되는 과정"><source src="assets/how/rec.mp4" type="video/mp4"></video>
     </article>
-    <article class="step flip">
-      <div class="txt"><span class="n">2</span><h3>구간 녹화</h3><p class="when">긴 영상에서 필요한 장면만 잘라 두고 싶을 때</p><ol><li><b>구간 녹화</b>를 누르면 시작·끝 시간 칸이 열림</li><li>분:초로 적고 <b>이 구간 녹화</b></li><li>그 구간만 MP4로 저장</li></ol></div>
+    <article class="step">
+      <div class="txt"><h3>구간 녹화</h3><p class="when">긴 영상에서 필요한 장면만 잘라 두고 싶을 때</p><ol><li><b>구간 녹화</b>를 누르면 시작·끝 시간 칸이 열림</li><li>분:초로 적고 <b>이 구간 녹화</b></li><li>그 구간만 MP4로 저장</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/range.webp" width="1400" height="952" aria-label="구간 녹화를 눌러 시작 0:04, 끝 0:09를 넣고 그 구간만 녹화해 저장하는 과정"><source src="assets/how/range.mp4" type="video/mp4"></video>
     </article>
     <article class="step">
-      <div class="txt"><span class="n">3</span><h3>장면 · 페이지 캡처</h3><p class="when">썸네일·색감·컷 구성을 레퍼런스로 남기고 싶을 때</p><ol><li><b>장면 캡처</b>: 지금 보이는 장면을 PNG 한 장으로</li><li><b>콘티 시트</b>: 영상 전체에서 장면 12개를 뽑아 한 장짜리 그리드로</li><li><b>페이지 전체 캡처</b>: 상세페이지·랜딩페이지를 위에서 아래까지 한 장으로</li></ol></div>
+      <div class="txt"><h3>장면 · 페이지 캡처</h3><p class="when">썸네일·색감·컷 구성을 레퍼런스로 남기고 싶을 때</p><ol><li><b>장면 캡처</b>: 지금 보이는 장면을 PNG 한 장으로</li><li><b>콘티 시트</b>: 영상 전체에서 장면 12개를 뽑아 한 장짜리 그리드로</li><li><b>페이지 전체 캡처</b>: 상세페이지·랜딩페이지를 위에서 아래까지 한 장으로</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/capture.webp" width="1400" height="952" aria-label="장면 캡처로 한 장면을 저장하고, 콘티 시트로 장면 12개를 한 장에 모으는 과정"><source src="assets/how/capture.mp4" type="video/mp4"></video>
     </article>
-    <article class="step flip">
-      <div class="txt"><span class="n">4</span><h3>탭 · 화면 녹화</h3><p class="when">위 방법이 안 되는 사이트, 라이브, 웹이 아닌 프로그램 화면까지</p><ol><li><b>탭 녹화</b>: 이 탭의 화면과 소리를 그대로 (어떤 사이트든)</li><li><b>화면 녹화</b>: 모니터 전체나 다른 프로그램 창, 마이크 소리도 함께</li><li>웹캠 창을 띄워 얼굴을 함께 담거나, 중간에 일시정지</li></ol></div>
+    <article class="step wide flip">
+      <div class="txt"><h3>탭 · 화면 녹화</h3><p class="when">위 방법이 안 되는 사이트, 라이브, 웹이 아닌 프로그램 화면까지</p><ol><li><b>탭 녹화</b>: 이 탭의 화면과 소리를 그대로 (어떤 사이트든)</li><li><b>화면 녹화</b>: 모니터 전체나 다른 프로그램 창, 마이크 소리도 함께</li><li>웹캠 창을 띄워 얼굴을 함께 담거나, 중간에 일시정지</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/screen.webp" width="1400" height="952" aria-label="탭 녹화 시작을 눌러 탭을 녹화하고, 화면 녹화 시작을 눌러 화면 녹화 창을 여는 과정"><source src="assets/how/screen.mp4" type="video/mp4"></video>
     </article>
-    <article class="step">
-      <div class="txt"><span class="n">5</span><h3>원본 · 스트리밍 다운로드</h3><p class="when">녹화보다 빠르게, 원본 화질 그대로 받고 싶을 때</p><ol><li><b>바로 다운로드</b>에 원본 파일이나 스트리밍 영상이 잡히면 화질을 골라 <b>받기</b></li><li>받는 중에도 다른 영상을 더하면 목록에 쌓여 차례로 받음</li><li>다른 페이지로 옮기거나 팝업을 닫아도 계속 받음. 생방송도 OK</li></ol></div>
+    <article class="step wide">
+      <div class="txt"><h3>원본 · 스트리밍 다운로드</h3><p class="when">녹화보다 빠르게, 원본 화질 그대로 받고 싶을 때</p><ol><li><b>바로 다운로드</b>에 원본 파일이나 스트리밍 영상이 잡히면 화질을 골라 <b>받기</b></li><li>받는 중에도 다른 영상을 더하면 목록에 쌓여 차례로 받음</li><li>다른 페이지로 옮기거나 팝업을 닫아도 계속 받음. 생방송도 OK</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/download.webp" width="1400" height="952" aria-label="스트리밍 영상 받기를 누르면 다운로드 목록에 진행률이 올라가고 다음 영상이 차례로 받아지는 과정"><source src="assets/how/download.mp4" type="video/mp4"></video>
     </article>
-    <article class="step flip">
-      <div class="txt"><span class="n">6</span><h3>레퍼런스 보관함</h3><p class="when">저장한 영상을 캠페인별로 모아 팀과 나누고 싶을 때</p><ol><li>저장할 때마다 미리보기·원본 주소·계정·게시일이 자동 기록</li><li>보드·별점·메모·태그로 정리하고 검색</li><li><b>HTML·CSV 내보내기</b>로 팀에 공유, <b>백업</b>으로 다른 PC에 옮기기</li></ol></div>
+    <article class="step full">
+      <div class="txt"><h3>레퍼런스 보관함</h3><p class="when">저장한 영상을 캠페인별로 모아 팀과 나누고 싶을 때</p><ol><li>저장할 때마다 미리보기·원본 주소·계정·게시일이 자동 기록</li><li>보드·별점·메모·태그로 정리하고 검색</li><li><b>HTML·CSV 내보내기</b>로 팀에 공유, <b>백업</b>으로 다른 PC에 옮기기</li></ol></div>
       <video class="clip" muted loop playsinline preload="none" poster="assets/how/library.webp" width="1400" height="952" aria-label="서로 다른 영상 6개가 보드·별점·메모·태그로 정리된 레퍼런스 보관함을 위아래로 훑어보는 모습"><source src="assets/how/library.mp4" type="video/mp4"></video>
     </article>
   </section>
 
   <section class="guide wrap" id="install" aria-labelledby="install-title">
-    <h2 id="install-title">설치 <small>처음 한 번, 1분이면 됩니다 · Edge·Chrome 모두</small></h2>
+    <header><h2 id="install-title">설치</h2><p class="sub">처음 한 번, 1분이면 됩니다 · Edge·Chrome 모두</p></header>
     <ol class="gsteps">
       <li class="gstep">
         <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i1.webp" width="1008" height="644" aria-label="ZIP 파일이 Tonicstream 폴더로 들어가 파일들이 풀리는 모습"><source src="assets/guide/i1.mp4" type="video/mp4"></video>
@@ -214,7 +274,7 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
   </section>
 
   <section class="guide wrap" id="update" aria-labelledby="update-title">
-    <h2 id="update-title">업데이트 <small>두 번만 누르면 됩니다. 보관함 기록과 설정은 그대로</small></h2>
+    <header><h2 id="update-title">업데이트</h2><p class="sub">두 번만 누르면 됩니다. 보관함 기록과 설정은 그대로</p></header>
     <ol class="gsteps">
       <li class="gstep">
         <video class="clip" muted loop playsinline preload="none" poster="assets/guide/u1.webp" width="1008" height="644" aria-label="바탕화면의 Tonicstream 업데이트 아이콘을 더블클릭하자 검은 창에서 새 버전을 받는 모습"><source src="assets/guide/u1.mp4" type="video/mp4"></video>
@@ -242,13 +302,26 @@ footer a { text-decoration: none; display: inline-flex; align-items: center; min
 </main>
 
 <footer>
-  <div class="wrap narrow">
+  <div class="wrap">
     <span>© 2026 plustonic · 권리를 가진 영상만 저장하세요. DRM 영상은 지원하지 않습니다.</span>
     <a href="privacy.html">개인정보 처리방침</a>
   </div>
 </footer>
 
 <script>
+  // 첫 화면: 영상마다 녹화 틀이 한 번씩 잡히고 저장 표시가 붙는다. 한 바퀴(약 5초)만 돌고 멈춘다.
+  (function () {
+    var wall = document.getElementById('wall');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var s = wall.querySelectorAll('.shot'), order = [2, 4, 1, 0, 5, 3], i = 0;
+    s.forEach(function (x) { x.classList.add('wait'); });
+    (function next() {
+      if (i) s[order[i - 1]].classList.remove('rec');
+      if (i >= order.length) return;
+      s[order[i]].classList.remove('wait'); s[order[i]].classList.add('rec');
+      i++; setTimeout(next, 800);
+    })();
+  })();
   (function () {
     var v = document.getElementById('reel'), btn = document.getElementById('reel-toggle');
     if (!v) return;
