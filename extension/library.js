@@ -54,7 +54,13 @@ const metaText = m => (m ? [m.author, m.caption, (m.hashtags || []).map(h => '#'
 function card(it) {
   const okThumb = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb || '');
   const thumb = el('div', { className: 'thumb', textContent: okThumb ? '' : '미리보기 없음' });
-  if (okThumb) thumb.style.backgroundImage = `url("${it.thumb}")`;
+  if (okThumb) {
+    thumb.style.backgroundImage = `url("${it.thumb}")`;
+    // 칸을 그림의 비율에 맞춘다. 가로 영상·페이지 캡처의 양옆이 많이 잘리지 않게 (아주 길거나 넓은 그림만 3:4 ~ 4:3 안으로)
+    const img = new Image();
+    img.onload = () => { thumb.style.aspectRatio = Math.min(4 / 3, Math.max(3 / 4, img.naturalWidth / img.naturalHeight)); };
+    img.src = it.thumb;
+  }
   const board = el('input', { type: 'text', value: boardOf(it), placeholder: '보드 (예: 가을 캠페인)', onchange: e => edit(it.id, { board: e.target.value.trim() }) });
   board.setAttribute('list', 'boards');
   const tags = el('input', { type: 'text', value: it.tags, placeholder: '태그 (쉼표로 구분)', onchange: e => edit(it.id, { tags: e.target.value.trim() }) });
