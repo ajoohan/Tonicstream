@@ -53,32 +53,31 @@ const metaText = m => (m ? [m.author, m.caption, (m.hashtags || []).map(h => '#'
 
 function card(it) {
   const okThumb = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb || '');
-  const thumb = el('div', { className: 'thumb', textContent: okThumb ? '' : '미리보기 없음' });
+  const thumb = el('div', { className: 'stage thumb', textContent: okThumb ? '' : '미리보기 없음' });
   if (okThumb) {
-    thumb.style.backgroundImage = `url("${it.thumb}")`;
-    // 칸을 그림의 비율에 맞춘다. 가로 영상·페이지 캡처의 양옆이 많이 잘리지 않게 (아주 길거나 넓은 그림만 3:4 ~ 4:3 안으로)
-    const img = new Image();
-    img.onload = () => { thumb.style.aspectRatio = Math.min(4 / 3, Math.max(3 / 4, img.naturalWidth / img.naturalHeight)); };
-    img.src = it.thumb;
+    // 그림은 비율에 상관없이 잘리지 않게 넣고, 남는 자리는 같은 그림을 흐리게 깔아 채운다 (popup.css의 .stage)
+    thumb.style.setProperty('--t', `url("${it.thumb}")`);
+    thumb.classList.add('has');
   }
+  thumb.append(el('span', { className: 'live', textContent: it.kind }));
   const board = el('input', { type: 'text', value: boardOf(it), placeholder: '보드 (예: 가을 캠페인)', onchange: e => edit(it.id, { board: e.target.value.trim() }) });
   board.setAttribute('list', 'boards');
   const tags = el('input', { type: 'text', value: it.tags, placeholder: '태그 (쉼표로 구분)', onchange: e => edit(it.id, { tags: e.target.value.trim() }) });
   const memo = el('input', { type: 'text', value: it.memo, placeholder: '메모', onchange: e => edit(it.id, { memo: e.target.value.trim() }) });
   const acts = el('div', { className: 'acts' },
-    el('button', { textContent: '파일 위치 열기', onclick: () => showFile(it) }));
+    el('button', { className: 'ic i-folder', textContent: '파일 위치 열기', onclick: () => showFile(it) }));
   if (it.pageUrl) acts.append(el('button', { textContent: '원본 페이지', onclick: () => chrome.tabs.create({ url: it.pageUrl }) }));
-  acts.append(el('button', { textContent: '기록 삭제', onclick: () => update(it.id, null) }));
+  acts.append(el('button', { className: 'del', textContent: '기록 삭제', onclick: () => update(it.id, null) }));
   return el('div', { className: 'item' }, thumb,
     el('div', { className: 'body' },
       el('div', { className: 'title', textContent: it.title || it.filename, title: it.filename }),
-      el('div', { className: 'sub' }, el('span', { className: 'kind', textContent: it.kind }), `${fmtDate(it.ts)}${it.site ? ' · ' + it.site : ''}`),
+      el('div', { className: 'sub' }, `${fmtDate(it.ts)}${it.site ? ' · ' + it.site : ''}`),
       el('div', { className: 'file', textContent: it.filename, title: '저장된 파일 이름' }),
       ...(it.meta ? [el('div', { className: 'post' },
         el('div', { className: 'pline', textContent: metaLine(it.meta) }),
         ...(it.meta.caption ? [el('div', { className: 'cap', textContent: it.meta.caption, title: it.meta.caption })] : []),
         ...(it.meta.hashtags?.length ? [el('div', { className: 'hash', textContent: it.meta.hashtags.map(h => '#' + h).join(' ') })] : []))] : []),
-      stars(it), board, tags, memo, acts));
+      stars(it), el('div', { className: 'fields' }, board, tags, memo), acts));
 }
 
 // 지금 화면에 보이는 기록(보드·종류·별점·검색어로 거른 것). 내보내기도 이 목록을 쓴다.
@@ -114,7 +113,7 @@ function render() {
   const list = shown();
   $('#count').textContent = list.length === items.length ? `${items.length}개` : `${items.length}개 중 ${list.length}개`;
   $('#list').replaceChildren(...(list.length ? list.map(card)
-    : [el('p', { className: 'empty', textContent: items.length ? '조건에 맞는 기록이 없습니다.' : '아직 기록이 없습니다. 영상을 저장하면 여기에 쌓입니다.' })]));
+    : [el('p', { className: `empty ic i-${items.length ? 'search' : 'lib'}`, textContent: items.length ? '조건에 맞는 기록이 없습니다.' : '아직 기록이 없습니다. 영상을 저장하면 여기에 쌓입니다.' })]));
 }
 
 const stamp = () => fmtDate(Date.now()).slice(0, 10);
@@ -141,10 +140,10 @@ function exportHtml() {
   const title = view.board === null ? '레퍼런스 보관함' : view.board === '' ? '미분류 레퍼런스' : view.board;
   const cards = list.map(it => `
   <article>
-    ${/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb) ? `<img src="${it.thumb}" alt="">` : '<div class="noimg">미리보기 없음</div>'}
-    <div>
+    ${/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(it.thumb) ? `<div class="pic" style="--t:url(${it.thumb})">` : '<div class="pic none">미리보기 없음'}<span class="kind">${esc(it.kind)}</span></div>
+    <div class="body">
       <h2>${esc(it.title || it.filename)}</h2>
-      <p class="meta"><span class="kind">${esc(it.kind)}</span> ${esc(fmtDate(it.ts))}${it.site ? ' · ' + esc(it.site) : ''}${ratingOf(it) ? ` · <span class="stars">${'★'.repeat(ratingOf(it))}</span>` : ''}</p>
+      <p class="meta">${esc(fmtDate(it.ts))}${it.site ? ' · ' + esc(it.site) : ''}${ratingOf(it) ? ` · <span class="stars">${'★'.repeat(ratingOf(it))}</span>` : ''}</p>
       ${boardOf(it) ? `<p class="meta">보드: ${esc(boardOf(it))}</p>` : ''}
       ${metaLine(it.meta) ? `<p class="meta">${esc(metaLine(it.meta))}</p>` : ''}
       ${it.meta?.caption ? `<p class="cap">${esc(it.meta.caption)}</p>` : ''}
@@ -159,19 +158,22 @@ function exportHtml() {
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · ${stamp()}</title>
 <style>
-  body { margin: 0; padding: 32px 20px 60px; font: 15px/1.55 "Pretendard Variable", Pretendard, system-ui, "Malgun Gothic", sans-serif; background: #f6f6f9; color: #17171c; word-break: keep-all; }
-  main { max-width: 980px; margin: 0 auto; }
-  h1 { font-size: 26px; margin: 0 0 4px; } .lead { color: #5f5f6b; margin: 0 0 24px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 14px; }
-  article { display: grid; grid-template-columns: 110px 1fr; gap: 14px; background: #fff; border: 1px solid #e4e4ea; border-radius: 12px; padding: 14px; }
-  img, .noimg { width: 110px; height: 110px; border-radius: 8px; object-fit: cover; background: #e4e4ea; }
-  .noimg { display: grid; place-items: center; color: #5f5f6b; font-size: 12px; }
-  h2 { font-size: 16px; margin: 0 0 4px; word-break: break-all; } p { margin: 4px 0; }
-  .meta, .file { color: #5f5f6b; font-size: 13px; } .file { word-break: break-all; }
-  .kind { color: #e5484d; border: 1px solid #e5484d; border-radius: 999px; padding: 0 7px; font-size: 12px; font-weight: 700; }
-  .cap { font-size: 13.5px; color: #3a3a44; } .stars { color: #e5a000; } .tags span { color: #3b5bdb; margin-right: 4px; } .memo { background: #f6f6f9; border-radius: 8px; padding: 6px 9px; }
-  a { color: #e5484d; font-weight: 600; }
-  @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 56px 28px 80px; font: 15px/1.6 "Pretendard Variable", Pretendard, system-ui, "Malgun Gothic", sans-serif; background: #f3f3f6; color: #17171c; word-break: keep-all; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  main { max-width: 1240px; margin: 0 auto; }
+  h1 { font-size: 38px; line-height: 1.2; letter-spacing: -.04em; margin: 0 0 8px; } .lead { color: #62626e; margin: 0 0 32px; }
+  .grid { columns: 4 270px; column-gap: 18px; }
+  article { break-inside: avoid; margin: 0 0 18px; background: #fff; border-radius: 18px; overflow: hidden; box-shadow: 0 1px 2px rgba(23,23,40,.05), 0 10px 24px -14px rgba(23,23,40,.2); }
+  .pic { position: relative; height: 236px; overflow: hidden; background: #1d1d23; isolation: isolate; }
+  .pic::before, .pic::after { content: ""; position: absolute; inset: -24px; background: var(--t) center/cover no-repeat; filter: blur(18px) brightness(.62) saturate(1.25); z-index: -2; }
+  .pic::after { inset: 0; background-size: contain; filter: none; z-index: -1; }
+  .none { display: grid; place-items: center; color: #a4a4b0; font-size: 13px; }
+  .kind { position: absolute; left: 10px; top: 10px; padding: 2px 9px; border-radius: 7px; background: rgba(13,13,16,.78); color: #fff; font-size: 12px; font-weight: 700; }
+  .body { padding: 14px 16px 16px; }
+  h2 { font-size: 17px; line-height: 1.4; letter-spacing: -.02em; margin: 0 0 4px; overflow-wrap: anywhere; } p { margin: 5px 0; }
+  .meta, .file { color: #62626e; font-size: 13px; } .file { word-break: break-all; font-size: 12px; }
+  .cap { font-size: 13.5px; color: #3a3a44; } .stars { color: #d99400; } .tags span { display: inline-block; background: #f0f0f4; border-radius: 6px; padding: 1px 7px; margin: 0 2px 3px 0; font-size: 12.5px; } .memo { background: #f3f3f6; border-radius: 9px; padding: 8px 11px; }
+  a { color: #c42f35; font-weight: 600; }
 </style></head><body><main>
 <h1>${esc(title)}</h1>
 <p class="lead">${list.length}개 · ${stamp()} 기준 · Tonicstream 보관함에서 내보냄</p>

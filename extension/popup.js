@@ -53,40 +53,56 @@ async function send(frameId, msg) {
   setTimeout(render, 300);
 }
 
+// 영상 카드의 그림: 지금 보이는 장면을 한 번 받아 두고, 1초마다 다시 그릴 때는 받아 둔 것을 쓴다 (↻를 누르면 새로 받는다)
+const scenes = new Map();
+function stage(v, big) {
+  const box = el('div', { className: `stage ic i-play${v.recording ? ' on' : ''}` }, el('span', { className: 'len', textContent: fmtTime(v.duration) }));
+  if (big && v.active && !v.recording) box.append(el('span', { className: 'live', textContent: '지금 보는 영상' }));
+  const key = `${v.frameId}:${v.id}:${v.duration}`;
+  if (!scenes.has(key)) scenes.set(key, chrome.tabs.sendMessage(tab.id, { type: 'thumb', id: v.id, max: 640 }, { frameId: v.frameId }).then(r => r?.thumb || '', () => ''));
+  const p = scenes.get(key);
+  const paint = src => { if (/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src)) { box.style.setProperty('--t', `url("${src}")`); box.classList.add('has'); } };
+  if (typeof p === 'string') paint(p); else p.then(src => { scenes.set(key, src); paint(src); });
+  return box;
+}
+
 function videoCard(v, i) {
-  const info = `${v.width}×${v.height} · ${fmtTime(v.duration)}${i === 0 && v.active && !v.recording ? ' · 지금 보는 영상' : ''}`;
-  const row = el('div', { className: 'row' });
+  const info = `${v.width}×${v.height}${v.duration == null ? ' · 라이브' : ''}`;
+  const row = el('div', { className: 'row cta' }), tools = el('div', { className: 'tools' });
+  const tool = (icon, textContent, title, onclick) => tools.append(el('button', { className: `ic i-${icon}`, textContent, title, onclick }));
   let form = '';
   if (v.recording) {
     row.append(el('span', { className: 'rec', textContent: `${v.hold ? `❚❚ ${v.hold}` : '● 녹화 중'} ${fmtTime(v.elapsed)}`,
       title: v.hold ? '영상이 멈춰 있는 동안은 녹화도 쉬었다가 이어 붙입니다' : '' }),
       el('button', { className: 'primary', textContent: '정지 후 저장', onclick: () => send(v.frameId, { type: 'stop', id: v.id }) }));
   } else if (v.crossOrigin && v.directSrc) {
-    row.append(el('button', { className: 'primary', textContent: '원본 MP4 다운로드', onclick: () => download(v.directSrc, '', v) }));
+    row.append(el('button', { className: 'primary ic i-down', textContent: '원본 MP4 다운로드', onclick: () => download(v.directSrc, '', v) }));
   } else {
     const title = tab.title;
     if (v.duration != null) {
-      row.append(el('button', { className: 'primary', textContent: '처음부터 끝까지 녹화',
+      row.append(el('button', { className: 'primary ic i-rec', textContent: '처음부터 끝까지 녹화',
         onclick: () => send(v.frameId, { type: 'record', id: v.id, fromStart: true, title }) }));
     }
-    row.append(el('button', { textContent: '지금부터 녹화',
+    row.append(el('button', { className: v.duration == null ? 'primary ic i-rec' : '', textContent: '지금부터 녹화',
       onclick: () => send(v.frameId, { type: 'record', id: v.id, fromStart: false, title }) }));
     if (v.directSrc) {
-      row.append(el('button', { textContent: '바로 다운로드', onclick: () => download(v.directSrc, '', v) }));
+      tool('down', '원본 받기', '원본 파일을 그대로 다운로드', () => download(v.directSrc, '', v));
     }
     if (v.duration != null) {
       form = rangeForm(v, title);
-      row.append(el('button', { textContent: '구간 녹화', title: '시작·끝 시간을 정해 그 부분만 녹화',
-        onclick: () => { form.hidden = !form.hidden; } }));
+      tool('range', '구간 녹화', '시작·끝 시간을 정해 그 부분만 녹화', () => { form.hidden = !form.hidden; });
     }
   }
-  row.append(el('button', { textContent: '장면 캡처', title: '지금 보이는 장면을 PNG 이미지로 저장', onclick: () => snapshot(v) }));
-  if (!v.recording && v.duration > 2) row.append(el('button', { textContent: '콘티 시트', title: '영상 전체에서 장면 12개를 뽑아 한 장짜리 그리드 PNG로 저장', onclick: () => sheet(v) }));
+  tool('shot', '장면 캡처', '지금 보이는 장면을 PNG 이미지로 저장', () => snapshot(v));
+  if (!v.recording && v.duration > 2) tool('sheet', '콘티 시트', '영상 전체에서 장면 12개를 뽑아 한 장짜리 그리드 PNG로 저장', () => sheet(v));
   if (!v.recording && !(v.crossOrigin && v.directSrc)) {
-    row.append(el('button', { textContent: '소리만 저장', title: '화면 없이 소리만 녹음해 저장 (배경음악·내레이션)',
-      onclick: () => send(v.frameId, { type: 'record', id: v.id, fromStart: v.duration != null, title: tab.title, audioOnly: true }) }));
+    tool('sound', '소리만 저장', '화면 없이 소리만 녹음해 저장 (배경음악·내레이션)',
+      () => send(v.frameId, { type: 'record', id: v.id, fromStart: v.duration != null, title: tab.title, audioOnly: true }));
   }
-  return el('div', { className: 'card' }, el('div', { className: 'meta', textContent: info }), row, form);
+  // 첫 영상은 크게, 나머지는 작은 그림과 함께 한 줄로
+  return el('div', { className: `card video${i === 0 ? '' : ' mini'}` }, stage(v, i === 0),
+    el('div', { className: 'vt' }, el('b', { textContent: tab.title || '영상', title: tab.title || '' }), el('div', { className: 'meta', textContent: info })),
+    row, tools, form);
 }
 
 // "1:23", "83", "1:02:03" → 초. 잘못된 값이면 NaN
@@ -143,10 +159,10 @@ function fileCard(f, i, all) {
   const best = all.length > 1 && i === 0 && f.size ? ' · 가장 큰 파일' : '';
   const jobsBox = el('div', { className: 'card-jobs file-jobs' });
   jobsBox.dataset.url = f.url; // 이 파일을 받는 진행 상황을 여기에 그린다 (renderJobs)
-  return el('div', { className: 'card' },
-    el('div', { className: 'meta', textContent: `${fmtSize(f.size)}${best} · ${host}` }),
-    ...(name ? [el('div', { className: 'meta fname', textContent: name + (f.found ? ' · 페이지에서 찾음' : '') })] : []),
-    el('div', { className: 'row' }, el('button', { className: 'primary', textContent: '다운로드', onclick: () => download(f.url, f.type) })),
+  return el('div', { className: 'card file ic i-file' },
+    el('div', { className: 'wt' }, el('b', { className: 'fname', textContent: name || '영상 파일', title: name }),
+      el('small', { textContent: `${fmtSize(f.size)}${best} · ${host}${f.found ? ' · 페이지에서 찾음' : ''}` })),
+    el('div', { className: 'row' }, el('button', { textContent: '다운로드', onclick: () => download(f.url, f.type) })),
     jobsBox);
 }
 
@@ -232,7 +248,7 @@ function streamCard(stream, jobs) {
   get.dataset.live = p?.live ? '1' : '';
   labelGet(get, jobs);
   row.append(get);
-  return el('div', { className: 'card stream' }, el('div', { className: 'meta', textContent: head + (info ? ` · ${info}` : '') }),
+  return el('div', { className: 'card stream ic i-stream' }, el('div', { className: 'wt' }, el('b', { textContent: head }), el('small', { textContent: info })),
     ...(parts.length ? [el('div', { className: 'row pick' }, ...parts)] : []), row,
     el('div', { id: 'card-jobs', className: 'card-jobs' }),
     el('div', { className: 'row', id: 'card-clear', hidden: true }, el('button', { textContent: '끝난 항목 지우기',
@@ -446,7 +462,7 @@ async function renderFiles(files, stream) {
   const mine = (files || []).filter(f => !f.documentId || !docIds.size || docIds.has(f.documentId))
     .sort((a, b) => (b.size || 0) - (a.size || 0)); // 큰 파일(보통 고화질)부터
   const none = hasStream
-    ? '이 페이지는 영상을 조각으로 나눠 보내는 스트리밍 방식인데, 받을 수 있는 목록을 찾지 못했습니다. 영상을 재생한 뒤 ↻를 누르거나, 위의 "화면 녹화 저장"을 이용하세요.'
+    ? '이 페이지는 영상을 조각으로 나눠 보내는 스트리밍 방식인데, 받을 수 있는 목록을 찾지 못했습니다. 영상을 재생한 뒤 ↻를 누르거나, 위의 녹화 버튼을 이용하세요.'
     : '감지된 원본 파일이 없습니다. 영상을 한 번 재생하면 잡히는 경우가 많습니다.';
   const cards = mine.map(fileCard);
   // 파일이 여러 개면 한 번에 받기. 이름이 겹치지 않게 번호를 붙인다.
@@ -504,7 +520,7 @@ function renderTabRec(rec) {
     box.replaceChildren(el('span', { className: 'meta', textContent: '다른 탭을 녹화 중입니다.' }),
       el('button', { textContent: '그 녹화 정지 후 저장', onclick: async () => { await chrome.runtime.sendMessage({ type: 'tabrec-stop' }); setTimeout(render, 800); } }));
   } else {
-    box.replaceChildren(el('button', { className: 'primary', textContent: '탭 녹화 시작', onclick: startTabRec }));
+    box.replaceChildren(el('button', { textContent: '탭 녹화 시작', onclick: startTabRec }));
   }
 }
 
@@ -537,7 +553,7 @@ async function renderScreenRec() {
       } }),
       el('button', { textContent: '녹화 창 보기', onclick: openRecorder }));
   } else {
-    box.replaceChildren(el('button', { className: 'primary', textContent: '화면 녹화 시작', onclick: openRecorder }));
+    box.replaceChildren(el('button', { textContent: '화면 녹화 시작', onclick: openRecorder }));
   }
 }
 
@@ -749,7 +765,7 @@ async function checkUpdate() {
     setInterval(() => { if (!pressing && document.querySelector('.rec')) renderScreenRec(); }, 1000);
     return;
   }
-  $('#refresh').onclick = async () => { $('#refresh').dataset.force = '1'; await render(); scanForFiles(); };
+  $('#refresh').onclick = async () => { $('#refresh').dataset.force = '1'; scenes.clear(); await render(); scanForFiles(); };
   await render();
   scanForFiles();
   // 구간 입력칸이 열려 있으면 입력 중인 값이 지워지지 않게 새로 그리지 않는다

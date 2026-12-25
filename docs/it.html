@@ -16,35 +16,28 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://stream.plustonic.com/og.jpg">
-<style>
-:root { color-scheme: dark; --bg:#0d0d10; --fg:#ededf1; --muted:#9d9daa; --line:#26262d; --accent:#ff5a5f; }
-body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.75 "Pretendard Variable",Pretendard,-apple-system,system-ui,"Segoe UI","Apple SD Gothic Neo","Malgun Gothic",sans-serif; word-break:keep-all; }
-main { max-width:720px; margin:0 auto; padding:48px 20px 72px; }
-a { color:var(--accent); }
-h1 { font-size:28px; letter-spacing:-.02em; margin:24px 0 4px; }
-h2 { font-size:18px; margin:32px 0 6px; }
-p, li { color:var(--fg); }
-.muted { color:var(--muted); font-size:14px; }
-
-code { background:#1a1a20; border:1px solid var(--line); border-radius:6px; padding:1px 6px; font-size:14px; word-break:break-all; }
-pre { background:#1a1a20; border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow-x:auto; font-size:13.5px; line-height:1.6; }
-.box { border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:16px 0; }
-</style>
+<link rel="icon" href="assets/icon128.png">
+<link rel="stylesheet" href="doc.css">
 <meta name="robots" content="noindex">
 </head>
 <body>
+<header class="top"><div><a class="logo" href="./"><img src="assets/icon128.png" alt="">Tonicstream</a><a href="./">소개 페이지로</a></div></header>
 <main>
-  <a href="./">← Tonicstream</a>
-  <h1>자동 업데이트 설정 <span class="muted">(IT 담당자용)</span></h1>
-  <p class="muted">회사 PC의 Edge·Chrome에 정책으로 설치하면, 새 버전이 나올 때 브라우저가 알아서 업데이트합니다. 직원이 ZIP을 받아 덮어쓸 필요가 없습니다.</p>
-
-  <div class="box">
-    <p><b>확장 ID</b><br><code>feeaeacfnjjglkpblombicpdecfdghfp</code></p>
-    <p><b>업데이트 주소</b><br><code>https://stream.plustonic.com/updates.xml</code></p>
-    <p><b>정책에 넣을 값</b> (한 줄)<br><code>feeaeacfnjjglkpblombicpdecfdghfp;https://stream.plustonic.com/updates.xml</code></p>
+  <div class="head">
+    <h1>자동 업데이트 설정</h1>
+    <p>회사 PC의 Edge·Chrome에 정책으로 설치하면, 새 버전이 나올 때 브라우저가 알아서 업데이트합니다. 직원이 ZIP을 받아 덮어쓸 필요가 없습니다.</p>
+    <p>IT 담당자용 안내</p>
   </div>
 
-  <h2>순서 한눈에 보기</h2>
+  <div class="vals">
+    <div><b>확장 ID</b><code>feeaeacfnjjglkpblombicpdecfdghfp</code><button type="button">복사</button></div>
+    <div><b>업데이트 주소</b><code>https://stream.plustonic.com/updates.xml</code><button type="button">복사</button></div>
+    <div><b>정책에 넣을 값</b><code>feeaeacfnjjglkpblombicpdecfdghfp;https://stream.plustonic.com/updates.xml</code><button type="button">복사</button></div>
+  </div>
+
+  <section class="sec">
+    <h2>순서 한눈에 보기</h2>
+    <div>
   <ol>
     <li><b>서명 열쇠 등록</b> (한 번만): GitHub 저장소 → Settings → Secrets and variables → Actions → New repository secret. 이름 <code>CRX_PRIVATE_KEY</code>, 값은 열쇠 파일 내용 전체. 등록 후 다음 배포부터 <a href="updates.xml">updates.xml</a>이 열립니다(지금 404면 아직 등록 전).</li>
     <li><b>PC가 회사 관리 대상인지 확인</b>: 명령 프롬프트에서 <code>dsregcmd /status</code> → <code>AzureAdJoined : YES</code> 또는 <code>DomainJoined : YES</code>이면 관리 대상입니다. 둘 다 NO인 PC(개인 PC, 도메인 미가입)는 Edge·Chrome이 스토어 밖 확장의 강제 설치를 막으므로, 지금처럼 ZIP으로 설치·업데이트합니다.</li>
@@ -53,32 +46,48 @@ pre { background:#1a1a20; border:1px solid var(--line); border-radius:10px; padd
     <li><b>기존 ZIP 설치본 정리</b>: 예전 확장의 보관함에서 <b>백업</b> → 새 확장의 보관함에서 <b>가져오기</b> → 예전 확장 제거.</li>
   </ol>
   <p class="muted">이미 다른 확장을 강제 설치 정책으로 쓰고 있다면 .reg 파일의 이름 "1"이 겹칠 수 있습니다. 그때는 빈 번호(예: "2")로 바꿔 넣으세요. 정책을 없애려면 <a href="tonicstream-remove-policy.reg" download>제거 정책 파일(.reg)</a>을 실행합니다.</p>
+    </div>
+  </section>
 
-  <h2>1. Edge (Windows · 그룹 정책 또는 Intune)</h2>
+  <section class="sec">
+    <h2>1. Edge (Windows · 그룹 정책 또는 Intune)</h2>
+    <div>
   <p>정책 <b>ExtensionInstallForcelist</b>(강제로 설치되는 확장 목록)에 위의 한 줄을 추가합니다.</p>
   <p>그룹 정책 편집기: 컴퓨터 구성 → 관리 템플릿 → Microsoft Edge → 확장 → “강제 설치된 확장 목록 제어”</p>
   <p>레지스트리로 넣을 때:</p>
   <pre>HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Edge\ExtensionInstallForcelist
   이름: 1   (문자열 값)
   값:   feeaeacfnjjglkpblombicpdecfdghfp;https://stream.plustonic.com/updates.xml</pre>
+    </div>
+  </section>
 
-  <h2>2. Chrome (Windows · 그룹 정책 또는 Chrome 브라우저 클라우드 관리)</h2>
+  <section class="sec">
+    <h2>2. Chrome (Windows · 그룹 정책 또는 Chrome 브라우저 클라우드 관리)</h2>
+    <div>
   <p>같은 정책 <b>ExtensionInstallForcelist</b>에 같은 값을 넣습니다.</p>
   <pre>HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Google\Chrome\ExtensionInstallForcelist
   이름: 1   (문자열 값)
   값:   feeaeacfnjjglkpblombicpdecfdghfp;https://stream.plustonic.com/updates.xml</pre>
+    </div>
+  </section>
 
-  <h2>3. 확인</h2>
+  <section class="sec">
+    <h2>3. 확인</h2>
+    <div>
   <p><code>edge://policy</code> 또는 <code>chrome://policy</code>에서 정책이 보이는지, <code>edge://extensions</code>에서 Tonicstream이 “조직에서 설치함”으로 나오는지 확인합니다. 업데이트는 브라우저가 몇 시간마다 확인하며, 확장 화면의 “업데이트” 버튼으로 바로 받을 수도 있습니다.</p>
+    </div>
+  </section>
 
-  <h2>직원 공지 올리기</h2>
+  <section class="sec">
+    <h2>직원 공지 올리기</h2>
+    <div>
   <p>설치된 확장 아이콘에 파란 <b>N</b>이 뜨고, 아이콘을 누르면 맨 위에 공지가 보입니다. 직원이 읽으면 N이 사라집니다. 따로 공지문을 돌리지 않아도 됩니다.</p>
   <ol>
     <li>GitHub 저장소의 <code>docs/notices.json</code>을 엽니다 (연필 아이콘으로 수정).</li>
     <li>목록 맨 앞에 공지를 하나 더합니다. <b>id는 공지마다 달라야</b> 하며, 한 번 올린 공지의 id를 바꾸면 다시 안 읽은 것으로 뜹니다.</li>
     <li>저장(Commit)하면 몇 분 안에 사이트에 반영되고, 직원 PC는 <b>3시간 안에</b> 새 공지를 받아 N을 띄웁니다.</li>
   </ol>
-  <pre style="white-space:pre-wrap;background:#f5f5f7;border-radius:8px;padding:12px;font-size:13px">{
+  <pre class="wrap">{
   "notices": [
     {
       "id": "2026-12-05-holiday",
@@ -101,8 +110,12 @@ pre { background:#1a1a20; border:1px solid var(--line); border-radius:10px; padd
     <li>쉼표·따옴표가 틀리면 배포가 멈추고 GitHub Actions에 이유가 표시됩니다. 직원 화면에는 이전 공지가 그대로 남습니다.</li>
     <li>ZIP으로 설치한 직원에게는 새 버전이 나왔을 때도 N이 뜹니다 (팝업에서 "나중에"를 누르면 그 버전은 다시 알리지 않습니다).</li>
   </ul>
+    </div>
+  </section>
 
-  <h2>알아 둘 점</h2>
+  <section class="sec">
+    <h2>알아 둘 점</h2>
+    <div>
   <ul>
     <li><b>회사 관리 PC가 아니면</b>(dsregcmd에서 모두 NO): 이 정책은 적용되지 않습니다. 대신 확장 폴더의 <code>Tonicstream-update.cmd</code>(업데이트 도우미)로 업데이트합니다. 새 버전 알림이 뜨면 더블클릭 → 팝업에서 [지금 적용]. 예약 작업이나 백그라운드 실행 없이, 누를 때만 동작합니다.</li>
     <li>Windows에서 스토어 밖 확장을 강제 설치하려면 PC가 회사 도메인(Active Directory)에 가입돼 있거나 Intune·Chrome 클라우드 관리로 관리돼야 합니다. 개인 PC에는 적용되지 않습니다.</li>
@@ -110,6 +123,20 @@ pre { background:#1a1a20; border:1px solid var(--line); border-radius:10px; padd
     <li>이미 ZIP으로 설치한 직원은 정책 설치본과 따로 두 개가 생깁니다. 먼저 기존 확장의 <b>보관함 → 백업</b>으로 기록을 저장하고, 새 확장의 <b>보관함 → 가져오기</b>로 옮긴 뒤 ZIP 설치본을 지우세요.</li>
     <li>확장 ID는 서명 열쇠로 정해집니다. 열쇠를 바꾸면 ID가 바뀌어 다시 설정해야 하므로, 열쇠는 안전하게 보관합니다.</li>
   </ul>
+    </div>
+  </section>
 </main>
+<footer><div>© 2026 plustonic</div></footer>
+<script>
+  document.querySelectorAll('.vals button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var code = b.previousElementSibling;
+      var done = function (t) { b.textContent = t; setTimeout(function () { b.textContent = '복사'; }, 1800); };
+      // 복사가 막혀 있으면 값을 선택해 두어 Ctrl+C로 가져갈 수 있게 한다
+      var pick = function () { getSelection().selectAllChildren(code); done('Ctrl+C'); };
+      if (navigator.clipboard) navigator.clipboard.writeText(code.textContent).then(function () { done('복사됨'); }, pick); else pick();
+    });
+  });
+</script>
 </body>
 </html>
