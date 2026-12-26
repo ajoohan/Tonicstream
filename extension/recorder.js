@@ -246,6 +246,7 @@ async function saveRecording(r) {
   unsaved = r;
   // 긴 녹화는 파일을 쓰는 데 시간이 걸린다. 다 쓸 때까지 창을 닫지 못하게 한다 (닫으면 임시 파일이 사라져 저장이 끊긴다)
   $('#saved').textContent = '저장 중입니다… 창을 닫지 마세요.';
+  $('#mark').className = 'mark ic i-down';
   $('#resave').hidden = true;
   $('#again').disabled = $('#close').disabled = true;
   show('done');
@@ -266,6 +267,7 @@ async function saveRecording(r) {
     $('#saved').textContent = `저장했습니다: ${r.name}.${r.ext}`;
     URL.revokeObjectURL(r.url); // 저장이 끝났으니 녹화 데이터를 메모리에서 놓아 준다 ("다시 녹화"를 반복해도 쌓이지 않게)
   }
+  $('#mark').className = `mark ic i-${unsaved ? 'warn' : 'check'}`;
   $('#resave').hidden = !unsaved;
   $('#again').classList.toggle('primary', !unsaved);
   saving = false;

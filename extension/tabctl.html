@@ -6,17 +6,19 @@
   <link rel="stylesheet" href="fonts/pretendard.css">
   <link rel="stylesheet" href="popup.css">
   <style>
-    body { width: auto; min-height: 100vh; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+    body { width: auto; min-height: 100vh; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; }
+    .panel { padding: 6px 12px 7px; border-radius: 13px; background: var(--tint); }
     .top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-    .big { font-size: 28px; line-height: 1.2; letter-spacing: -.03em; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 0; }
-    #what { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #stop { width: 100%; padding: 10px 12px; font-size: 15px; }
+    .top .meta { flex: none; font-size: 12.5px; }
+    .big { font-size: 25px; line-height: 1.2; letter-spacing: -.035em; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 0; }
+    #what { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; } #what:empty { display: none; }
+    #stop { width: 100%; min-height: 39px; font-size: 15px; font-weight: 700; }
     .hint { font-size: 12px; margin: 0; }
   </style>
 </head>
 <body>
-  <div class="top"><p class="big" id="timer">● 0:00</p><span class="meta">탭 녹화</span></div>
-  <p class="meta" id="what"></p>
+  <div class="panel"><div class="top"><p class="big" id="timer">● 0:00</p><span class="meta">탭 녹화</span></div>
+  <p class="meta" id="what"></p></div>
   <button class="primary" id="stop">정지 후 저장</button>
   <p class="meta hint" id="hint">이 창은 녹화 영상에 찍히지 않습니다.</p>
   <script src="tabctl.js"></script>

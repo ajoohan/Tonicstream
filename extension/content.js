@@ -224,16 +224,23 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     }
   }
 
+  // 페이지 위에 띄우는 것들의 공통 모양: 글꼴, 앱 표시(빨간 네모 속 흰 점)
+  const FONT = '"Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif';
+  const LOGO = '.m{flex:none;display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#ff5a5f}.m::before{content:"";width:9px;height:9px;border-radius:50%;background:#fff}';
+
   // 페이지 위쪽에 잠깐 떴다 사라지는 안내
   function toast(text) {
     const host = document.createElement('div');
     host.dataset.tonicstreamToast = '';
     host.style.cssText = 'all:initial;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;max-width:min(92vw,560px)';
     const root = host.attachShadow({ mode: 'closed' });
-    const box = document.createElement('div');
-    box.style.cssText = 'padding:11px 16px;border-radius:12px;background:rgba(24,24,28,.94);color:#f0f0f4;border:1px solid rgba(255,255,255,.14);box-shadow:0 8px 24px rgba(0,0,0,.35);font:600 14px/1.45 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all';
-    box.textContent = text;
-    root.appendChild(box);
+    root.innerHTML = `<style>
+      .b{display:flex;align-items:center;gap:11px;padding:11px 18px 11px 12px;border-radius:16px;background:rgba(22,22,26,.95);color:#f3f3f6;
+        box-shadow:0 0 0 1px rgba(255,255,255,.12),0 14px 36px -8px rgba(0,0,0,.5);font:600 14px/1.45 ${FONT};word-break:keep-all;animation:in .32s cubic-bezier(.2,.7,.2,1)}
+      ${LOGO}
+      @keyframes in{from{opacity:0;transform:translateY(-10px)}} @media (prefers-reduced-motion:reduce){.b{animation:none}}
+    </style><div class="b"><i class="m"></i><span></span></div>`;
+    root.querySelector('span').textContent = text;
     (document.body || document.documentElement).appendChild(host);
     setTimeout(() => host.remove(), 7000);
   }
@@ -247,20 +254,24 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     host.style.cssText = 'all:initial;position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = `<style>
-      .b{display:flex;align-items:center;gap:10px;padding:7px 8px 7px 14px;border-radius:999px;background:rgba(24,24,28,.92);
-        color:#f0f0f4;font:600 14px/1.2 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;
-        box-shadow:0 8px 24px rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);backdrop-filter:blur(8px);cursor:default;user-select:none}
-      .t{color:#ff6b70;font-variant-numeric:tabular-nums;min-width:92px;white-space:nowrap}
-      button{all:unset;cursor:pointer;background:#e5484d;color:#fff;font-weight:700;padding:7px 14px;border-radius:999px}
-      button:hover{filter:brightness(1.1)}
-      .x{background:transparent;color:#a8a8b4;padding:7px 8px;font-weight:600}
-    </style><div class="b"><span class="t"></span><button class="s">정지 후 저장</button><button class="x" title="숨기기">✕</button></div>`;
-    const t = root.querySelector('.t');
+      .b{display:flex;align-items:center;gap:12px;padding:7px 7px 7px 16px;border-radius:999px;background:rgba(22,22,26,.94);color:#f3f3f6;font:600 14px/1.2 ${FONT};
+        box-shadow:0 0 0 1px rgba(255,255,255,.12),0 14px 36px -8px rgba(0,0,0,.5);backdrop-filter:blur(10px);cursor:default;user-select:none;white-space:nowrap}
+      .d{flex:none;width:10px;height:10px;border-radius:50%;background:#ff5a5f;animation:p 1.6s ease-out infinite}
+      .held .d{animation:none;border-radius:2px;background:#f0b429}
+      .t{color:#c9c9d2} .n{font-size:17px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;min-width:42px}
+      button{all:unset;cursor:pointer;background:#d93a40;color:#fff;font-weight:700;padding:10px 17px;border-radius:999px}
+      button:hover{background:#e5484d} button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+      .x{background:none;color:#a8a8b4;padding:9px 10px;margin-left:-8px} .x:hover{background:rgba(255,255,255,.1);color:#fff}
+      @keyframes p{0%{box-shadow:0 0 0 0 rgba(255,90,95,.65)}80%,100%{box-shadow:0 0 0 9px rgba(255,90,95,0)}} @media (prefers-reduced-motion:reduce){.d{animation:none}}
+    </style><div class="b"><i class="d"></i><span class="t"></span><span class="n"></span><button class="s">정지 후 저장</button><button class="x" title="숨기기" aria-label="숨기기">✕</button></div>`;
+    const box = root.querySelector('.b'), t = root.querySelector('.t'), n = root.querySelector('.n');
     const tick = () => {
       const r = [...recs.values()][0];
       if (!r) return;
       const s = Math.floor(recordedSec(r));
-      t.textContent = `${r.heldAt ? `❚❚ ${r.why || '대기'}` : '● 녹화 중'} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      box.classList.toggle('held', !!r.heldAt);
+      t.textContent = r.heldAt ? r.why || '대기' : '녹화 중';
+      n.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
     };
     root.querySelector('.s').onclick = () => { for (const id of [...recs.keys()]) stopRecording(id); };
     root.querySelector('.x').onclick = () => { host.style.display = 'none'; };
@@ -277,10 +288,10 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
   }
 
   // 보관함에 넣을 작은 미리보기 그림. 다른 도메인 영상처럼 꺼낼 수 없으면 빈 값.
-  function thumbOf(v) {
+  function thumbOf(v, max = 240) {
     try {
       if (!v?.videoWidth) return '';
-      const k = Math.min(1, 240 / Math.max(v.videoWidth, v.videoHeight));
+      const k = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
       const c = document.createElement('canvas');
       c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
       c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
@@ -719,12 +730,12 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     const root = document.createElement('div');
     keptRoot.appendChild(root);
     root.innerHTML = `<style>
-      .b{margin-bottom:8px;padding:12px 16px;border-radius:12px;background:rgba(24,24,28,.96);color:#f0f0f4;border:1px solid rgba(255,255,255,.14);
-        font:600 14px/1.45 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;word-break:keep-all}
-      .r{display:flex;gap:8px;margin-top:8px}
-      button{all:unset;cursor:pointer;padding:6px 14px;border-radius:999px;font-weight:700;background:#e5484d;color:#fff}
-      button.x{background:rgba(255,255,255,.14)}
-    </style><div class="b"><div class="t"></div><div class="r"><button class="s">다시 저장</button><button class="x">버리기</button></div></div>`;
+      .b{display:grid;grid-template-columns:auto 1fr;gap:0 12px;margin:1px 1px 10px;padding:14px 16px;border-radius:16px;background:rgba(22,22,26,.96);color:#f3f3f6;box-shadow:0 0 0 1px rgba(255,255,255,.12);
+        font:600 14px/1.5 ${FONT};word-break:keep-all}
+      ${LOGO} .r{grid-column:2;display:flex;gap:8px;margin-top:10px}
+      button{all:unset;cursor:pointer;padding:8px 16px;border-radius:10px;font-weight:700;background:#d93a40;color:#fff} button:hover{background:#e5484d}
+      button.x{background:rgba(255,255,255,.13)} button.x:hover{background:rgba(255,255,255,.2)} button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+    </style><div class="b"><i class="m"></i><div class="t"></div><div class="r"><button class="s">다시 저장</button><button class="x">버리기</button></div></div>`;
     root.querySelector('.t').textContent = `${reason || '파일로 저장하지 못했습니다.'} 녹화한 내용은 아직 남아 있습니다. 이 페이지를 닫으면 사라집니다.`;
     const done = () => { unsavedRecs.delete(r.url); root.remove(); if (!unsavedRecs.size) keptHost.remove(); };
     root.querySelector('.s').onclick = () => { done(); saveRecorded(r); };
@@ -755,12 +766,11 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
     host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;display:none';
     const root = host.attachShadow({ mode: 'closed' });
     root.innerHTML = `<style>
-      button{all:unset;cursor:pointer;display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;
-        background:rgba(24,24,28,.92);color:#fff;border:1px solid rgba(255,255,255,.18);box-shadow:0 6px 18px rgba(0,0,0,.4);
-        font:700 13px/1.2 "Pretendard Variable",Pretendard,system-ui,"Segoe UI","Malgun Gothic",sans-serif;white-space:nowrap}
-      button:hover{background:#e5484d;border-color:#e5484d}
-      i{width:9px;height:9px;border-radius:50%;background:#ff5a5f;display:inline-block}
-      button:hover i{background:#fff}
+      button{all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 15px 8px 11px;border-radius:999px;background:rgba(22,22,26,.92);color:#fff;
+        box-shadow:0 0 0 1px rgba(255,255,255,.18),0 10px 24px -6px rgba(0,0,0,.55);font:700 13.5px/1.2 ${FONT};white-space:nowrap;transition:background .15s}
+      button:hover{background:#d93a40}
+      i{display:grid;place-items:center;width:18px;height:18px;border-radius:6px;background:#ff5a5f;transition:background .15s} i::before{content:"";width:6px;height:6px;border-radius:50%;background:#fff}
+      button:hover i{background:rgba(255,255,255,.25)}
     </style><button><i></i><span>저장</span></button>`;
     const label = root.querySelector('span');
     root.querySelector('button').addEventListener('click', async e => {
@@ -881,7 +891,7 @@ if (!(() => { try { return typeof window.__tonicstream === 'function' && window.
         .catch(e => sendResponse({ ok: false, error: e.message }));
       return true;
     }
-    if (msg.type === 'thumb') { sendResponse({ thumb: thumbOf(findVideo(msg.id)) }); return; }
+    if (msg.type === 'thumb') { sendResponse({ thumb: thumbOf(findVideo(msg.id), msg.max) }); return; }
     if (msg.type === 'snapshot') {
       if (hb) hb.style.display = 'none'; // 캡처에 버튼이 찍히지 않게
       snapshot(msg.id, msg.title).then(sendResponse, e => sendResponse({ ok: false, error: e.message }));

@@ -40,6 +40,9 @@ body {
   font: 16px/1.65 "Pretendard Variable", Pretendard, -apple-system, system-ui, "Segoe UI", "Malgun Gothic", sans-serif;
   word-break: keep-all; -webkit-font-smoothing: antialiased;
 }
+/* 첫 화면 뒤에 깔리는 빛 */
+main { position: relative; }
+main::before { content: ""; position: absolute; z-index: -1; inset: -68px 0 auto; height: 1100px; background: radial-gradient(760px 560px at 82% 40%, rgba(255,90,95,.2), transparent 72%); }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 3px; border-radius: 6px; }
 .wrap { max-width: 1240px; margin: 0 auto; padding-inline: 28px; }
@@ -47,7 +50,7 @@ a { color: inherit; text-underline-offset: 3px; }
 .skip:focus { top: 12px; }
 
 /* ---------- 위쪽 메뉴 ---------- */
-nav { position: sticky; top: 0; z-index: 10; background: rgba(13,13,16,.82); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+nav { position: sticky; top: 0; z-index: 10; background: rgba(13,13,16,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 nav .wrap { display: flex; align-items: center; justify-content: space-between; height: 68px; }
 .logo { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; letter-spacing: -.01em; text-decoration: none; min-height: 44px; }
 .logo img { width: 26px; height: 26px; }
@@ -73,7 +76,7 @@ h1 em { font-style: normal; color: var(--accent); }
 .wall > div { display: grid; gap: 14px; align-content: start; }
 .wall > div:nth-child(1) { padding-top: 56px; }
 .wall > div:nth-child(3) { padding-top: 24px; }
-.shot { position: relative; margin: 0; border-radius: 14px; overflow: hidden; background: var(--surface); }
+.shot { position: relative; margin: 0; border-radius: 18px; overflow: hidden; background: var(--surface); box-shadow: 0 24px 48px -24px rgba(0,0,0,.8); }
 .shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 1.2s var(--ease), filter .5s; }
 .r34 { aspect-ratio: 3 / 4; } .r916 { aspect-ratio: 9 / 16; } .r43 { aspect-ratio: 4 / 3; }
 .shot figcaption { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 700; line-height: 1.5; background: rgba(13,13,16,.82); color: #fff; transition: opacity .35s, transform .35s var(--ease); }
@@ -87,7 +90,7 @@ h1 em { font-style: normal; color: var(--accent); }
 
 /* ---------- 소개 영상 ---------- */
 .reel { margin: 0 auto; position: relative; }
-.reel video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 22px; background: var(--surface); }
+.reel video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 26px; background: var(--surface); box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 50px 100px -50px rgba(255,90,95,.35); }
 #reel-toggle { position: absolute; right: 18px; bottom: 18px; width: 48px; height: 48px; border-radius: 50%; border: 0;
   background: rgba(13,13,16,.78); color: #fff; font-size: 13px; cursor: pointer; display: grid; place-items: center; transition: background .2s, transform .2s var(--ease); }
 #reel-toggle:hover { background: #000; }
@@ -104,7 +107,7 @@ h2 { font-size: clamp(30px, 4.2vw, 50px); font-weight: 800; line-height: 1.2; le
 .step.flip { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
 .step.flip .txt { order: 2; }
 .step.full { grid-column: 1 / -1; }
-.step video { width: 100%; height: auto; display: block; border-radius: 18px; background: var(--surface); }
+.step video { width: 100%; height: auto; display: block; border-radius: 24px; background: var(--surface); }
 .step:not(.wide) { display: flex; flex-direction: column; gap: 28px; }
 .step:not(.wide) video { order: -1; }
 .step.full .txt { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 0 56px; }
@@ -121,7 +124,7 @@ h2 { font-size: clamp(30px, 4.2vw, 50px); font-weight: 800; line-height: 1.2; le
 .guide + .guide { padding-block: 112px 144px; }
 .guide > header { position: sticky; top: 104px; }
 .gsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 28px; }
-.gstep video { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 644; border-radius: 14px; background: var(--surface); }
+.gstep video { display: block; width: 100%; height: auto; aspect-ratio: 1008 / 644; border-radius: 18px; background: var(--surface); }
 .gtxt { display: grid; grid-template-columns: auto 1fr; gap: 16px; padding-top: 18px; }
 .gtxt .n { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--accent); font-variant-numeric: tabular-nums; }
 .gtxt h3 { margin: 3px 0 8px; font-size: 19px; font-weight: 700; line-height: 1.4; letter-spacing: -.02em; }
@@ -183,7 +186,7 @@ footer a:hover { color: var(--fg); }
     <p class="lead">쇼츠 · 릴스 · 틱톡부터 화면 녹화까지, 클릭 한 번이면 끝.</p>
     <a class="btn" href="Tonicstream-Setup.exe" download>설치 프로그램 받기 (Windows)</a>
     <p class="meta"><a href="tonicstream-extension.zip" download>ZIP으로 받기</a> · Mac 등 Windows가 아닌 PC</p>
-    <p class="meta">Edge · Chrome 확장 프로그램 · v0.16.10</p>
+    <p class="meta">Edge · Chrome 확장 프로그램 · v0.17.0</p>
     </div>
     <div class="wall" id="wall" aria-hidden="true">
       <div><figure class="shot r34"><img src="assets/hero/kitchen.webp" width="345" height="460" alt=""><figcaption>MP4</figcaption></figure><figure class="shot r34"><img src="assets/hero/runner.webp" width="530" height="700" alt=""><figcaption>MP4</figcaption></figure></div>
@@ -227,7 +230,7 @@ footer a:hover { color: var(--fg); }
     </header>
     <article class="step wide">
       <div class="txt"><h3>영상 녹화</h3><p class="when">쇼츠·릴스·틱톡을 보다가 “이거 저장해 두자” 싶을 때</p><ol><li>영상 페이지에서 툴바의 Tonicstream 아이콘(또는 <b>Alt+Shift+V</b>)</li><li><b>처음부터 끝까지 녹화</b>를 누르면 처음으로 돌아가 끝까지 녹화하고 저장</li><li>녹화하는 동안 페이지 위의 정지 바로 언제든 멈추고 저장</li></ol></div>
-      <video class="clip" muted loop playsinline preload="none" poster="assets/how/rec.webp" width="1400" height="952" aria-label="처음부터 끝까지 녹화를 누르면 영상 위에 녹화 중 바가 뜨고, 정지 후 저장을 누르면 MP4로 저장되는 과정"><source src="assets/how/rec.mp4" type="video/mp4"></video>
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/rec.webp" width="1400" height="952" aria-label="처음부터 끝까지 녹화를 누르면 영상 위에 녹화 중 표시가 뜨고, 정지 후 저장을 누르면 MP4로 저장되는 과정"><source src="assets/how/rec.mp4" type="video/mp4"></video>
     </article>
     <article class="step">
       <div class="txt"><h3>구간 녹화</h3><p class="when">긴 영상에서 필요한 장면만 잘라 두고 싶을 때</p><ol><li><b>구간 녹화</b>를 누르면 시작·끝 시간 칸이 열림</li><li>분:초로 적고 <b>이 구간 녹화</b></li><li>그 구간만 MP4로 저장</li></ol></div>
@@ -247,7 +250,7 @@ footer a:hover { color: var(--fg); }
     </article>
     <article class="step full">
       <div class="txt"><h3>레퍼런스 보관함</h3><p class="when">저장한 영상을 캠페인별로 모아 팀과 나누고 싶을 때</p><ol><li>저장할 때마다 미리보기·원본 주소·계정·게시일이 자동 기록</li><li>보드·별점·메모·태그로 정리하고 검색</li><li><b>HTML·CSV 내보내기</b>로 팀에 공유, <b>백업</b>으로 다른 PC에 옮기기</li></ol></div>
-      <video class="clip" muted loop playsinline preload="none" poster="assets/how/library.webp" width="1400" height="952" aria-label="서로 다른 영상 6개가 보드·별점·메모·태그로 정리된 레퍼런스 보관함을 위아래로 훑어보는 모습"><source src="assets/how/library.mp4" type="video/mp4"></video>
+      <video class="clip" muted loop playsinline preload="none" poster="assets/how/library.webp" width="1400" height="952" aria-label="보드·별점·메모·태그로 정리된 레퍼런스 보관함에서 보드 하나만 골라 보고, 전체를 위아래로 훑어보는 모습"><source src="assets/how/library.mp4" type="video/mp4"></video>
     </article>
   </section>
 
@@ -255,7 +258,7 @@ footer a:hover { color: var(--fg); }
     <header><h2 id="install-title">설치</h2><p class="sub">처음 한 번, 1분이면 됩니다 · Edge·Chrome 모두</p></header>
     <ol class="gsteps">
       <li class="gstep">
-        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i1.webp" width="1008" height="644" aria-label="ZIP 파일이 Tonicstream 폴더로 들어가 파일들이 풀리는 모습"><source src="assets/guide/i1.mp4" type="video/mp4"></video>
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/i1.webp" width="1008" height="644" aria-label="바탕화면의 Tonicstream-Setup.exe를 더블클릭하자 설치했다는 창이 뜨는 모습"><source src="assets/guide/i1.mp4" type="video/mp4"></video>
         <div class="gtxt"><span class="n">1</span><div><h3>설치 프로그램 실행</h3><p><a href="Tonicstream-Setup.exe" download>설치 프로그램</a>을 받아 더블클릭하면 파일을 설치하고, 확장 화면을 열고, 폴더 경로를 복사해 둡니다.</p></div></div>
       </li>
       <li class="gstep">
@@ -277,7 +280,7 @@ footer a:hover { color: var(--fg); }
     <header><h2 id="update-title">업데이트</h2><p class="sub">두 번만 누르면 됩니다. 보관함 기록과 설정은 그대로</p></header>
     <ol class="gsteps">
       <li class="gstep">
-        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/u1.webp" width="1008" height="644" aria-label="바탕화면의 Tonicstream 업데이트 아이콘을 더블클릭하자 검은 창에서 새 버전을 받는 모습"><source src="assets/guide/u1.mp4" type="video/mp4"></video>
+        <video class="clip" muted loop playsinline preload="none" poster="assets/guide/u1.webp" width="1008" height="644" aria-label="바탕화면의 Tonicstream 업데이트 아이콘을 더블클릭하자 새 버전으로 바꿨다는 창이 뜨는 모습"><source src="assets/guide/u1.mp4" type="video/mp4"></video>
         <div class="gtxt"><span class="n">1</span><div><h3>업데이트 더블클릭</h3><p>바탕화면의 <b>Tonicstream 업데이트</b>(또는 설치 프로그램)를 다시 실행하면, 브라우저에 설치된 폴더를 찾아 새 버전으로 바꿉니다.</p></div></div>
       </li>
       <li class="gstep">

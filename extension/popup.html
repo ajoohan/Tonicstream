@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <link rel="stylesheet" href="fonts/pretendard.css">
+  <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header>
-    <h1>영상 저장</h1>
-    <span class="hbtns"><button id="news" title="회사 공지 보기" hidden>공지<i id="news-dot" hidden></i></button><button id="library" title="저장한 영상 기록 보기">보관함</button><button id="refresh" title="새로고침">↻</button></span>
+    <h1><img src="icons/icon48.png" alt="">영상 저장</h1>
+    <span class="hbtns"><button id="news" class="ic i-bell" title="회사 공지 보기" hidden>공지<i id="news-dot" hidden></i></button><button id="library" class="ic i-lib" title="저장한 영상 기록 보기">보관함</button><button id="refresh" class="ic i-refresh" title="새로고침" aria-label="새로고침"></button></span>
   </header>
   <button id="dlbar" type="button" hidden title="내려받기 목록으로"><i></i><span id="dlbar-text"></span></button>
 
@@ -31,52 +32,48 @@
     <div class="row"><button id="jobs-clear" hidden>끝난 항목 지우기</button></div>
   </section>
 
-  <section>
-    <h2>화면 녹화 저장 <small>유튜브 쇼츠 · 릴스 · 틱톡 · 대부분의 스트리밍</small></h2>
+  <section id="now" aria-label="지금 보는 영상">
     <div id="videos"><p class="empty">불러오는 중…</p></div>
-  </section>
-
-  <section>
-    <h2>탭 전체 녹화 <small>위 방법이 안 될 때 · 어떤 사이트든</small></h2>
-    <div class="card">
-      <div class="meta">이 탭의 화면과 소리를 그대로 녹화합니다. 시작하면 오른쪽 아래에 "정지 후 저장" 창이 뜹니다. 영상을 전체화면(F)으로 두고 녹화하면 영상만 담깁니다.</div>
-      <div class="row" id="tabrec"></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>화면 녹화 <small>모니터 전체 · 다른 프로그램 창 · 웹페이지가 아니어도 OK</small></h2>
-    <div class="card">
-      <div class="meta">작은 녹화 창이 열립니다. 거기서 녹화할 화면을 고르면 시작되고, 마이크 소리도 함께 녹음할 수 있습니다.</div>
-      <div class="row" id="screenrec"></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>페이지 캡처 <small>상세페이지 · 랜딩페이지를 한 장으로</small></h2>
-    <div class="card">
-      <div class="meta">페이지를 위에서 아래까지 내려가며 찍어 PNG 한 장으로 저장합니다. 끝날 때까지 탭을 그대로 두세요.</div>
-      <div class="row"><button class="primary" id="pagecap">페이지 전체 캡처</button></div>
-    </div>
   </section>
 
   <section>
     <h2>바로 다운로드 <small>원본 파일 · 스트리밍(HLS·DASH)</small></h2>
     <div id="files"><p class="empty">불러오는 중…</p></div>
+  </section>
+
+  <section>
+    <h2>다른 방법으로 저장</h2>
+    <div class="card ways">
+      <div class="way ic i-tab" title="시작하면 오른쪽 아래에 &quot;정지 후 저장&quot; 창이 뜹니다. 영상을 전체화면(F)으로 두고 녹화하면 영상만 담깁니다.">
+        <div class="wt"><b>탭 녹화</b><small>어떤 사이트든 화면과 소리 그대로</small></div>
+        <div class="row" id="tabrec"></div>
+      </div>
+      <div class="way ic i-screen" title="작은 녹화 창에서 녹화할 화면을 고르면 시작됩니다. 마이크 소리도 함께 녹음할 수 있습니다.">
+        <div class="wt"><b>화면 녹화</b><small>모니터 전체 · 다른 프로그램 창</small></div>
+        <div class="row" id="screenrec"></div>
+      </div>
+      <div class="way ic i-page" title="페이지를 위에서 아래까지 내려가며 찍어 PNG 한 장으로 저장합니다. 끝날 때까지 탭을 그대로 두세요.">
+        <div class="wt"><b>페이지 캡처</b><small>상세페이지를 PNG 한 장으로</small></div>
+        <div class="row"><button id="pagecap">페이지 전체 캡처</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="more">
     <details class="direct">
-      <summary>주소로 직접 받기</summary>
+      <summary class="ic i-link">주소로 직접 받기</summary>
       <div class="meta">영상 주소(.mp4)나 스트리밍 목록 주소(.m3u8 · .mpd)를 붙여 넣으세요. 이 탭의 페이지에서 온 것처럼 받습니다.</div>
       <div class="row"><input type="text" id="direct-url" placeholder="https://…/master.m3u8" spellcheck="false"><button id="direct-go">받기</button></div>
     </details>
     <details class="direct">
-      <summary>잘 안 될 때: 진단 정보 복사</summary>
+      <summary class="ic i-help">잘 안 될 때: 진단 정보 복사</summary>
       <div class="meta">영상을 재생한 상태에서 누르면, 이 페이지의 영상 관련 정보가 복사됩니다. 담당자에게 붙여 넣어 보내 주세요. 주소의 인증값 같은 부분은 빼고 복사합니다.</div>
       <div class="row"><button id="diag">진단 정보 복사</button></div>
     </details>
   </section>
 
   <details id="naming">
-    <summary>저장 설정 <small>폴더 · 파일 이름 · 화질 · 보드</small></summary>
+    <summary class="ic i-gear">저장 설정 <small>폴더 · 파일 이름 · 화질 · 보드</small></summary>
     <div class="card">
       <label>저장 폴더 <input id="nm-folder" type="text" placeholder="비워 두면 다운로드 폴더에 바로 저장" spellcheck="false"></label>
       <label>파일 이름

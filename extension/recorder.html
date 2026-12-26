@@ -4,48 +4,81 @@
   <meta charset="utf-8">
   <title>Tonicstream 화면 녹화</title>
   <link rel="stylesheet" href="fonts/pretendard.css">
+  <link rel="stylesheet" href="icons.css">
   <link rel="stylesheet" href="popup.css">
   <style>
-    body { width: auto; max-width: 460px; margin: 0 auto; min-height: 100vh; padding: 22px 22px; }
-    .big { font-size: 40px; line-height: 1.2; letter-spacing: -.03em; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 6px 0 2px; }
-    label { display: flex; gap: 8px; align-items: center; margin-top: 8px; cursor: pointer; }
-    input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-    .row button { flex: 1; padding: 9px 12px; font-size: 14px; }
-    [hidden] { display: none !important; }
+    body { width: auto; max-width: 480px; margin: 0 auto; padding: 0 20px 18px; }
+    body > header { position: static; margin: 0; padding: 14px 0 12px; }
+    .big { font-size: 46px; line-height: 1.1; letter-spacing: -.04em; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--accent); margin: 0; }
+    .scene { display: block; width: 100%; height: auto; border-radius: 16px; background: #1d1d23; }
+    .lead { margin: 14px 2px 12px; }
+    .opts { padding: 4px 14px 12px; }
+    .opts label { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; font-weight: 600; cursor: pointer; }
+    .opts label + label { border-top: 1px solid var(--line); }
+    .opts .meta { margin: 0; padding-top: 10px; border-top: 1px solid var(--line); }
+    /* 켜고 끄는 스위치 */
+    input[type=checkbox] { appearance: none; flex: none; position: relative; width: 40px; height: 24px; margin: 0; border-radius: 99px; background: var(--btn-hover); cursor: pointer; transition: background .18s; }
+    input[type=checkbox]::before { content: ""; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .18s; }
+    input[type=checkbox]:checked { background: var(--fill); }
+    input[type=checkbox]:checked::before { transform: translateX(16px); }
+    input[type=checkbox]:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+    .row button { flex: 1; min-height: 42px; font-size: 14.5px; }
+    #start { min-height: 50px; font-size: 16px; font-weight: 700; }
+    .camrow { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .camrow .meta { margin: 0; flex: 1; font-size: 12.5px; }
+    #counting { display: grid; place-items: center; align-content: center; min-height: 60vh; gap: 18px; text-align: center; }
+    #count { width: 168px; height: 168px; display: grid; place-items: center; font-size: 92px; border-radius: 50%; background: var(--tint); box-shadow: 0 0 0 10px var(--tint); }
+    .panel { padding: 14px 16px; border-radius: 16px; background: var(--tint); }
+    .panel .meta { margin: 4px 0 0; }
+    .tip { font-size: 12.5px; margin: 10px 2px 0; }
+    #done { text-align: center; }
+    #saved { font-weight: 600; margin: 12px 0 16px; overflow-wrap: anywhere; }
+    .mark { display: grid; place-items: center; width: 60px; height: 60px; margin: 8px auto 0; border-radius: 50%; background: var(--btn); color: var(--muted); }
+    .mark::before { width: 30px; height: 30px; }
+    .mark.i-check { background: rgba(47,158,100,.16); color: var(--ok); } .mark.i-warn { background: var(--tint); color: var(--accent); }
+    @media (max-height: 420px) { body > header { padding: 10px 0 8px; } .panel { padding: 10px 14px; } .big { font-size: 38px; } #count { width: 104px; height: 104px; font-size: 58px; box-shadow: none; } #counting { min-height: 0; } .tip { margin-top: 8px; font-size: 12px; line-height: 1.5; } .mark { width: 48px; height: 48px; margin-top: 0; } #msg { margin-top: 8px; } }
   </style>
 </head>
 <body>
-  <header><h1>화면 녹화</h1></header>
+  <header><h1><img src="icons/icon48.png" alt="">화면 녹화</h1></header>
 
   <section id="idle">
-    <p class="meta">모니터 전체, 다른 프로그램 창, 브라우저 탭 중 하나를 골라 녹화합니다.</p>
-    <div class="card">
-      <label><input type="checkbox" id="mic"> 마이크 소리 함께 녹음</label>
-      <label><input type="checkbox" id="countdown" checked> 3초 센 뒤 시작</label>
-      <p class="meta" style="margin:6px 0 0">컴퓨터 소리는 선택 창에서 <b>시스템 오디오 공유</b>를 켜면 함께 녹음됩니다.</p>
+    <svg class="scene" viewBox="0 0 440 150" role="img" aria-label="모니터 화면 위에 프로그램 창과 웹캠 창이 떠 있고, 녹화 중 표시가 켜진 그림">
+      <rect x="116" y="16" width="208" height="112" rx="9" fill="#2a2a32"/><rect x="122" y="22" width="196" height="100" rx="5" fill="#38383f"/><path d="M196 128h48l5 12h-58z" fill="#2a2a32"/>
+      <rect x="134" y="34" width="112" height="72" rx="6" fill="#f3f3f6"/><rect x="134" y="34" width="112" height="13" rx="6" fill="#dcdce4"/><circle cx="142" cy="40.500" r="2" fill="#a4a4b0"/><circle cx="149" cy="40.500" r="2" fill="#a4a4b0"/>
+      <rect x="143" y="56" width="42" height="40" rx="4" fill="#ff8a8e"/><path d="M158 68v16l13-8z" fill="#fff"/><path d="M194 60h42M194 70h34M194 80h38M194 90h22" stroke="#c4c4cd" stroke-width="4" stroke-linecap="round"/>
+      <rect x="258" y="70" width="48" height="42" rx="8" fill="#f0c9a0"/><circle cx="282" cy="87" r="8" fill="#fff"/><path d="M267 112a15 13 0 0 1 30 0z" fill="#fff"/>
+      <rect x="112" y="12" width="216" height="120" rx="13" fill="none" stroke="#ff5a5f" stroke-width="3" stroke-dasharray="24 176" stroke-dashoffset="12" stroke-linecap="round" pathLength="800"/>
+      <rect x="274" y="28" width="38" height="16" rx="8" fill="#d93a40"/><circle cx="283" cy="36" r="3" fill="#fff"/><path d="M291 36h13" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    </svg>
+    <p class="meta lead">모니터 전체, 다른 프로그램 창, 브라우저 탭 중 하나를 골라 녹화합니다.</p>
+    <div class="card opts">
+      <label>마이크 소리 함께 녹음 <input type="checkbox" id="mic"></label>
+      <label>3초 센 뒤 시작 <input type="checkbox" id="countdown" checked></label>
+      <p class="meta">컴퓨터 소리는 선택 창에서 <b>시스템 오디오 공유</b>를 켜면 함께 녹음됩니다.</p>
     </div>
-    <div class="row"><button class="primary" id="start">녹화할 화면 선택</button></div>
-    <div class="card" style="margin-top:12px">
-      <div class="row" style="margin-top:0"><button id="cam">웹캠 창 띄우기</button></div>
-      <p class="meta" style="margin:6px 0 0">내 얼굴이 작은 창으로 화면 위에 뜹니다. <b>모니터 전체</b>를 녹화하면 함께 찍힙니다. 창은 끌어서 옮기거나 크기를 바꿀 수 있습니다.</p>
+    <div class="row"><button class="primary ic i-rec" id="start">녹화할 화면 선택</button></div>
+    <div class="card camrow">
+      <p class="meta">내 얼굴이 작은 창으로 화면 위에 뜹니다. <b>모니터 전체</b>를 녹화하면 함께 찍힙니다.</p>
+      <button class="ic i-cam" id="cam" title="창은 끌어서 옮기거나 크기를 바꿀 수 있습니다">웹캠 창 띄우기</button>
       <video id="camv" muted playsinline hidden></video>
     </div>
   </section>
 
   <section id="counting" hidden>
-    <p class="big" id="count" style="font-size:96px;text-align:center;margin:40px 0 8px">3</p>
-    <p class="meta" style="text-align:center">곧 녹화를 시작합니다…</p>
+    <p class="big" id="count">3</p>
+    <p class="meta" style="margin:0">곧 녹화를 시작합니다…</p>
   </section>
 
   <section id="recording" hidden>
-    <p class="big" id="timer">● 0:00</p>
-    <p class="meta" id="what"></p>
+    <div class="panel"><p class="big" id="timer">● 0:00</p><p class="meta" id="what"></p></div>
     <div class="row"><button class="primary" id="stop">정지 후 저장</button><button id="pause">일시정지</button></div>
-    <p class="meta">이 창은 작게 내려 두세요. <b>닫으면 녹화가 취소됩니다.</b> 툴바의 Tonicstream 아이콘이나 브라우저의 "공유 중지" 버튼을 눌러도 바로 저장됩니다.</p>
+    <p class="meta tip">이 창은 작게 내려 두세요. <b>닫으면 녹화가 취소됩니다.</b> 툴바의 Tonicstream 아이콘이나 브라우저의 "공유 중지" 버튼을 눌러도 바로 저장됩니다.</p>
   </section>
 
   <section id="done" hidden>
-    <p id="saved" style="font-weight:600"></p>
+    <div class="mark ic i-check" id="mark"></div>
+    <p id="saved"></p>
     <div class="row">
       <button class="primary" id="resave" hidden>다시 저장</button>
       <button class="primary" id="again">다시 녹화</button>
